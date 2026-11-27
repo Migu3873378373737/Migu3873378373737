@@ -1,0 +1,24 @@
+# ------------------------------------------------------------
+# contexto.ng - equivalente ao 'context' montado no main.lua.
+# Cada mensagem vira um objeto Ctx com as permissoes ja calculadas.
+# ------------------------------------------------------------
+
+Função Criar_Contexto(Msg) [
+    Ctx = JSON.Parse("{}")
+    Ctx.chat = Msg.chat
+    Ctx.remetente = Msg.remetente
+    Ctx.nome = Msg.nome
+    Ctx.grupo = Msg.grupo == true
+    Ctx.admin = Msg.admin == true
+    Ctx.botAdmin = Msg.botAdmin == true
+    Ctx.dono = Msg.remetente == CFG.dono
+    Ctx.mencoes = Msg.mencionados
+    Ctx.texto = Msg.texto
+
+    # Suporte a grupos: identificar se e grupo e extrair autor
+    Se Ctx.grupo == true [
+        Ctx.autor_jid = Msg.remetente
+    ]
+
+    Y = Ctx
+]

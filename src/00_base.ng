@@ -1,0 +1,37 @@
+# AstraBot NG - base: imports nativos e estado global.
+# Regra usada no projeto: nomes em MAIUSCULAS sao globais (estado / constantes).
+# Variaveis locais dentro de funcoes usam nomes em minusculas/CamelCase,
+# para nao sobrescrever globais por engano (na NG, atribuir a um nome que
+# ja existe global altera o global).
+
+Importar @env
+# Saida imediata: sem isso a NG so mostra os Print quando o programa termina,
+# e um bot em loop parece "travado" sem escrever nada.
+Env.Set("NG_OUTBUF_DISABLE", "1")
+
+Importar @json
+Importar @fs
+Importar @time
+Importar @http
+Importar @regex
+Importar @os
+Importar @sys
+Importar @hex
+Importar @qr
+Importar @process
+# Runtime WhatsApp Web 100% nativo (C/OpenSSL), sem Lua nem API Business.
+Importar @wacore
+
+CAMINHO_CONFIG = "dados/config.json"
+CAMINHO_ENTRADA = "dados/entrada.json"
+CAMINHO_SAIDA = "dados/saida.json"
+CAMINHO_XP = "dados/xp_db.json"
+
+MAIUSCULAS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+MINUSCULAS = "abcdefghijklmnopqrstuvwxyz"
+
+SAIDA_TXT = ""
+SAIDA_QTD = 0
+
+CFG_PADRAO = '{"nome":"AstraBot","prefixo":".","dono":"123456789","funcionalidades":{"fun":true,"admin":true,"downloader":true}}'
+CFG = JSON.Parse(CFG_PADRAO)

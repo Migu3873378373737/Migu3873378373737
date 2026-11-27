@@ -1,0 +1,274 @@
+# ------------------------------------------------------------
+# diversao.ng - equivalente a modules/fun/fun.lua, comando/ship.lua
+# e comando/nivel.lua (XP + patentes).
+# ------------------------------------------------------------
+
+# ---------- ship: casal, lua de mel e veredito ----------
+Função Cmd_Ship(Ctx) [
+    Toks = Ctx.args
+    Total = JSON.Tamanho(Toks)
+    Pos = -1
+    I = 0
+    Loop Tok in Toks [
+        Se Tok == "e" [
+            Se Pos == -1 [
+                Pos = I
+            ]
+        ]
+        Se Tok == "E" [
+            Se Pos == -1 [
+                Pos = I
+            ]
+        ]
+        I = I + 1
+    ]
+
+    Nome1 = null
+    Nome2 = null
+    Se Pos > 0 [
+        Se Pos < Total - 1 [
+            Nome1 = Juntar_Trecho(Toks, 0, Pos - 1)
+            Nome2 = Juntar_Trecho(Toks, Pos + 1, Total - 1)
+        ]
+    ]
+    Se Pos == -1 [
+        Se Total >= 2 [
+            Nome1 = Toks[0]
+            Nome2 = Toks[Total - 1]
+        ]
+        # um nome sozinho so vale quando ha exatamente uma mencao
+        Se Total == 1 [
+            Se Ctx.mencoes != null [
+                Se JSON.Tamanho(Ctx.mencoes) == 1 [
+                    Nome1 = Toks[0]
+                    Nome2 = "Alguém misterioso"
+                ]
+            ]
+        ]
+    ]
+
+    Invalido = false
+    Se Nome1 == null [
+        Invalido = true
+    ]
+    Se Nome2 == null [
+        Invalido = true
+    ]
+    Se Invalido == true [
+        P = Ctx.prefixo
+        Responder(Ctx, "❌ Manda direito, mano! Exemplos de uso:\n• `" + P + "ship Ana e Bia`\n• `" + P + "ship Cleitin e Marinalva`")
+    ] Senao [
+        Porc = Aleatorio(101)
+
+        # 3 frases distintas, sorteadas entre as 6 da lista
+        Ia = Aleatorio(6)
+        Ib = (Ia + 1 + Aleatorio(5)) % 6
+        Ic = (Ia + 1 + Aleatorio(5)) % 6
+        Enquanto Ic == Ib [
+            Ic = (Ia + 1 + Aleatorio(5)) % 6
+        ]
+        Veredito = VEREDITOS[Aleatorio(4)]
+
+        Texto = "💘 *SHIPPADOR OFICIAL DO MAKU* 💘\n\n"
+        Texto = Texto + "💞 *Casal:* " + Nome1 + " & " + Nome2 + "\n"
+        Texto = Texto + "❤️ *Compatibilidade:* " + Num(Porc) + "%\n"
+        Texto = Texto + "[" + Barra(Porc, 100) + "]\n\n"
+        Texto = Texto + "🌙 *Como foi a Lua de Mel:*\n"
+        Texto = Texto + "• " + FRASES_SHIP[Ia] + "\n"
+        Texto = Texto + "• " + FRASES_SHIP[Ib] + "\n"
+        Texto = Texto + "• " + FRASES_SHIP[Ic] + "\n\n"
+        Texto = Texto + "🤔 *Esse casal daí é certo?*\n"
+        Texto = Texto + "👉 *Resposta:* " + Veredito
+        Responder(Ctx, Texto)
+    ]
+    Y = true
+]
+
+# ---------- nivel / treinar / ficha (XP e patentes militares) ----------
+
+Função Patente(Nivel) [
+    Nome = "Recruta 🪖"
+    Se Nivel >= 3 [
+        Nome = "Soldado 🛡️"
+    ]
+    Se Nivel >= 7 [
+        Nome = "Cabo 🎖️"
+    ]
+    Se Nivel >= 12 [
+        Nome = "Sargento ⚔️"
+    ]
+    Se Nivel >= 18 [
+        Nome = "Tenente 🌟"
+    ]
+    Se Nivel >= 25 [
+        Nome = "Capitão 🦅"
+    ]
+    Se Nivel >= 35 [
+        Nome = "Coronel 👑"
+    ]
+    Se Nivel >= 50 [
+        Nome = "General do Exército 🔥"
+    ]
+    Y = Nome
+]
+
+# Procura o registro de um usuario pelo id (devolve referencia ou null).
+Função Buscar_Registro(Lista, Id) [
+    Achado = null
+    Loop Reg in Lista [
+        Se Reg.id == Id [
+            Achado = Reg
+        ]
+    ]
+    Y = Achado
+]
+
+# Devolve uma NOVA lista com todos os registros + o novo usuario.
+# (A NG nao tem 'push' nem atribuicao por indice dinamico: reconstruimos o JSON.)
+Função Adicionar_Registro(Lista, Id, Nome) [
+    Partes = ""
+    Qtd = 0
+    Loop Reg in Lista [
+        Partes = Partes + Virgula(Qtd) + JSON.Stringify(Reg)
+        Qtd = Qtd + 1
+    ]
+    Novo = JSON.Parse("{}")
+    Novo.id = Id
+    Novo.nome = Nome
+    Novo.xp = 0
+    Novo.nivel = 0
+    Novo.ultimo = 0
+    Novo.total = 0
+    Partes = Partes + Virgula(Qtd) + JSON.Stringify(Novo)
+    Y = JSON.Parse("[" + Partes + "]")
+]
+
+Função Cmd_Nivel(Ctx) [
+    Db = Carregar_Lista(CAMINHO_XP)
+    Id = Ctx.remetente
+    Nome = Ctx.nome
+    Se Nome == null [
+        Nome = "Soldado"
+    ]
+    Rec = Buscar_Registro(Db, Id)
+    Se Rec == null [
+        Db = Adicionar_Registro(Db, Id, Nome)
+        Rec = Buscar_Registro(Db, Id)
+    ]
+    Agora = Date.Now()
+    Treinar = Ctx.comando == "treinar"
+
+    Se Treinar == true [
+        Restante = Rec.ultimo + 300 - Agora
+        Se Restante > 0 [
+            Minutos = (Restante + 59) / 60
+            Minutos = Minutos - (Minutos % 1)
+            Responder(Ctx, "⏳ Calma, recruta! Descanse as pernas por mais " + Num(Minutos) + " minuto(s) antes de treinar de novo.")
+        ] Senao [
+            Ganho = Faixa(15, 35)
+            Rec.xp = Rec.xp + Ganho
+            Rec.ultimo = Agora
+            Rec.total = Rec.total + 1
+            Subiu = false
+            Limite = (Rec.nivel + 1) * 100
+            Se Rec.xp >= Limite [
+                Rec.nivel = Rec.nivel + 1
+                Subiu = true
+            ]
+            Se Subiu == true [
+                Responder(Ctx, "🎉 *LEVEL UP! PARABÉNS, SOLDADO!* 🎉\n\n👤 " + Nome + "\n⭐ Subiu para o *Nível " + Num(Rec.nivel) + "*!\n🎖️ Nova Patente: *" + Patente(Rec.nivel) + "*\n✨ XP Ganho: +" + Num(Ganho) + " XP")
+            ] Senao [
+                Proximo = (Rec.nivel + 1) * 100
+                Responder(Ctx, "🏋️ *TREINO CONCLUÍDO!*\n\n👤 " + Nome + "\n✨ XP Ganho: +" + Num(Ganho) + " XP\n📊 XP: " + Num(Rec.xp) + " / " + Num(Proximo) + "\n🎖️ Patente: *" + Patente(Rec.nivel) + "*")
+            ]
+        ]
+    ] Senao [
+        Proximo = (Rec.nivel + 1) * 100
+        Responder(Ctx, "🪖 *FICHA DE SERVIÇO* 🪖\n\n👤 " + Nome + "\n🎖️ Patente: *" + Patente(Rec.nivel) + "*\n⭐ Nível: " + Num(Rec.nivel) + "\n📊 XP: " + Num(Rec.xp) + " / " + Num(Proximo) + "\n[" + Barra(Rec.xp, Proximo) + "]\n🏋️ Treinos: " + Num(Rec.total) + "\n\n💡 Use `" + Ctx.prefixo + "treinar` para ganhar XP!")
+    ]
+
+    # salva sempre (inclusive quando o usuario acabou de ser criado)
+    Salvar_Lista(CAMINHO_XP, Db)
+    Y = true
+]
+
+# ---------- brincadeiras de respostas simples ----------
+
+Função Brincadeira_Generica(Ctx, Nome) [
+    Sufixo = ""
+    Se Ctx.args[0] != null [
+        Sufixo = " em " + Ctx.args[0]
+    ]
+    Responder(Ctx, "✨ *[AstraBot Fun]* Ação *" + Nome + "* disparada" + Sufixo + "! Resultado divertido concluído.")
+    Y = true
+]
+
+Função Rotear_Diversao(Id, Ctx) [
+    Alvo = Ctx.args[0]
+    Se Id == "ship" [
+        Cmd_Ship(Ctx)
+    ]
+    Se Id == "nivel" [
+        Cmd_Nivel(Ctx)
+    ]
+    Se Id == "casar" [
+        Se Alvo == null [
+            Alvo = "o vácuo"
+        ]
+        Responder(Ctx, "💍 Pedido de casamento feito para " + Alvo + "! Aceita?")
+    ]
+    Se Id == "divorcio" [
+        Responder(Ctx, "💔 Divórcio assinado com sucesso. Fila anda!")
+    ]
+    Se Id == "beijar" [
+        Se Alvo == null [
+            Alvo = "alguém"
+        ]
+        Responder(Ctx, "💋 Beijo estalado enviado para " + Alvo + "!")
+    ]
+    Se Id == "abracar" [
+        Responder(Ctx, "🤗 Aquele abraço quentinho enviado!")
+    ]
+    Se Id == "tapa" [
+        Responder(Ctx, "🖐️💥 Tapão estalado aplicado com sucesso!")
+    ]
+    Se Id == "gado" [
+        Responder(Ctx, "🐂 Nível de gado: *" + Num(Aleatorio(101)) + "%*!")
+    ]
+    Se Id == "gay" [
+        Responder(Ctx, "🌈 Nível arco-íris: *" + Num(Aleatorio(101)) + "%*!")
+    ]
+    Se Id == "lindo" [
+        Responder(Ctx, "✨ Nível de beleza: *" + Num(Aleatorio(101)) + "%*! Muito charme!")
+    ]
+    Se Id == "feio" [
+        Responder(Ctx, "🧌 Nível de feiura: *" + Num(Aleatorio(101)) + "%*!")
+    ]
+    Se Id == "rico" [
+        Responder(Ctx, "💰 Chance de enriquecer: *" + Num(Aleatorio(101)) + "%*!")
+    ]
+    Se Id == "dado" [
+        Responder(Ctx, "🎲 O dado rolou e caiu no número: *" + Num(Faixa(1, 6)) + "*!")
+    ]
+    Se Id == "moeda" [
+        Lado = "COROA"
+        Se Aleatorio(2) == 0 [
+            Lado = "CARA"
+        ]
+        Responder(Ctx, "🪙 Jogou a moeda... Deu *" + Lado + "*!")
+    ]
+    Se Id == "roleta" [
+        Se Aleatorio(5) == 0 [
+            Responder(Ctx, "💥 *POW!* O tambor disparou! F no chat.")
+        ] Senao [
+            Responder(Ctx, "😅 *CLIQUE!* Você sobreviveu ileso!")
+        ]
+    ]
+    Se Id == "8ball" [
+        Responder(Ctx, "🎱 *AstraBot 8-Ball:* " + RESPOSTAS_8BALL[Aleatorio(5)])
+    ]
+    Se Pertence(EXTRAS_FUN, Id) == true [
+        Brincadeira_Generica(Ctx, Id)
+    ]
+    Y = true
+]

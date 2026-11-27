@@ -1,0 +1,2387 @@
+# ============================================================
+# AstraBot NG - WhatsApp Bot Completo em NG Language
+# Arquivo compilado automaticamente por montar.sh.
+# Engine: NG Language (C11 Native Runtime)
+# ============================================================
+
+
+# ----- src/00_base.ng -----
+# AstraBot NG - base: imports nativos e estado global.
+# Regra usada no projeto: nomes em MAIUSCULAS sao globais (estado / constantes).
+# Variaveis locais dentro de funcoes usam nomes em minusculas/CamelCase,
+# para nao sobrescrever globais por engano (na NG, atribuir a um nome que
+# ja existe global altera o global).
+
+Importar @env
+# Saida imediata: sem isso a NG so mostra os Print quando o programa termina,
+# e um bot em loop parece "travado" sem escrever nada.
+Env.Set("NG_OUTBUF_DISABLE", "1")
+
+Importar @json
+Importar @fs
+Importar @time
+Importar @http
+Importar @regex
+Importar @os
+Importar @sys
+Importar @hex
+Importar @qr
+Importar @process
+# Runtime WhatsApp Web 100% nativo (C/OpenSSL), sem Lua nem API Business.
+Importar @wacore
+
+CAMINHO_CONFIG = "dados/config.json"
+CAMINHO_ENTRADA = "dados/entrada.json"
+CAMINHO_SAIDA = "dados/saida.json"
+CAMINHO_XP = "dados/xp_db.json"
+
+MAIUSCULAS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+MINUSCULAS = "abcdefghijklmnopqrstuvwxyz"
+
+SAIDA_TXT = ""
+SAIDA_QTD = 0
+
+CFG_PADRAO = '{"nome":"AstraBot","prefixo":".","dono":"123456789","funcionalidades":{"fun":true,"admin":true,"downloader":true}}'
+CFG = JSON.Parse(CFG_PADRAO)
+
+# ----- src/nucleo/utilitarios.ng -----
+# ------------------------------------------------------------
+# utilitarios.ng - funcoes de texto, lista e numero.
+# A NG nao tem funcoes de string: usamos indice por byte (Texto[i]).
+# Isso funciona para UTF-8 porque o byte 0x20 (espaco) nunca aparece
+# dentro de um caractere multibyte.
+# ------------------------------------------------------------
+
+Função Tamanho_Texto(Txt) [
+    Qtd = 0
+    Se Txt != null [
+        Enquanto Txt[Qtd] != null [
+            Qtd = Qtd + 1
+        ]
+    ]
+    Y = Qtd
+]
+
+Função Subtexto(Txt, Inicio, Qtd) [
+    Res = ""
+    K = 0
+    Enquanto K < Qtd [
+        Ch = Txt[Inicio + K]
+        Se Ch != null [
+            Res = Res + Ch
+        ]
+        K = K + 1
+    ]
+    Y = Res
+]
+
+# Troca cada caractere de 'De' pelo correspondente em 'Para'.
+Função Trocar_Caixa(Txt, De, Para) [
+    Res = ""
+    Se Txt != null [
+        K = 0
+        Enquanto Txt[K] != null [
+            Ch = Txt[K]
+            Troca = Ch
+            I = 0
+            Enquanto De[I] != null [
+                Se De[I] == Ch [
+                    Troca = Para[I]
+                ]
+                I = I + 1
+            ]
+            Res = Res + Troca
+            K = K + 1
+        ]
+    ]
+    Y = Res
+]
+
+Função Minusculo(Txt) [
+    Y = Trocar_Caixa(Txt, MAIUSCULAS, MINUSCULAS)
+]
+
+Função Maiusculo(Txt) [
+    Y = Trocar_Caixa(Txt, MINUSCULAS, MAIUSCULAS)
+]
+
+Função Eh_Espaco(Ch) [
+    Achou = false
+    Se Ch == " " [
+        Achou = true
+    ]
+    Se Ch == "\n" [
+        Achou = true
+    ]
+    Se Ch == "\t" [
+        Achou = true
+    ]
+    Y = Achou
+]
+
+# Separador de itens em JSON: "" para o primeiro, "," para os demais.
+Função Virgula(Qtd) [
+    Se Qtd == 0 [
+        Y = ""
+    ] Senao [
+        Y = ","
+    ]
+]
+
+# Quebra um texto em palavras separadas por espaco.
+# Devolve um array NG (tabela) com as palavras.
+Função Dividir_Palavras(Txt) [
+    Partes = ""
+    Atual = ""
+    Qtd = 0
+    Se Txt != null [
+        K = 0
+        Enquanto Txt[K] != null [
+            Ch = Txt[K]
+            Sep = Eh_Espaco(Ch)
+            Se Sep == true [
+                Se Atual != "" [
+                    Partes = Partes + Virgula(Qtd) + JSON.Stringify(Atual)
+                    Qtd = Qtd + 1
+                    Atual = ""
+                ]
+            ] Senao [
+                Atual = Atual + Ch
+            ]
+            K = K + 1
+        ]
+    ]
+    Se Atual != "" [
+        Partes = Partes + Virgula(Qtd) + JSON.Stringify(Atual)
+        Qtd = Qtd + 1
+    ]
+    Y = JSON.Parse("[" + Partes + "]")
+]
+
+# Devolve um novo array com os itens a partir do indice 'Inicio'.
+Função Fatiar_Lista(Lista, Inicio) [
+    Partes = ""
+    Qtd = 0
+    I = 0
+    Loop Item in Lista [
+        Se I >= Inicio [
+            Partes = Partes + Virgula(Qtd) + JSON.Stringify(Item)
+            Qtd = Qtd + 1
+        ]
+        I = I + 1
+    ]
+    Y = JSON.Parse("[" + Partes + "]")
+]
+
+# Junta os itens de 'Inicio' ate 'Ate' (inclusive) separados por espaco.
+Função Juntar_Trecho(Lista, Inicio, Ate) [
+    Res = ""
+    I = 0
+    Se Lista != null [
+        Loop Item in Lista [
+            Se I >= Inicio [
+                Se I <= Ate [
+                    Se Res == "" [
+                        Res = Item
+                    ] Senao [
+                        Res = Res + " " + Item
+                    ]
+                ]
+            ]
+            I = I + 1
+        ]
+    ]
+    Y = Res
+]
+
+# Verdadeiro se o valor existe dentro da lista.
+Função Pertence(Lista, Item) [
+    Achou = false
+    Se Lista != null [
+        Loop El in Lista [
+            Se El == Item [
+                Achou = true
+            ]
+        ]
+    ]
+    Y = Achou
+]
+
+# Numero inteiro aleatorio entre 0 e Limite - 1.
+# A NG nao tem gerador aleatorio: usamos o relogio monotonico (ns).
+Função Aleatorio(Limite) [
+    Bruto = (Time.Now() * 1000003) % Limite
+    Y = Bruto - (Bruto % 1)
+]
+
+# Inteiro aleatorio entre Min e Max (inclusive).
+Função Faixa(Min, Max) [
+    Y = Min + Aleatorio(Max - Min + 1)
+]
+
+Função Repetir(Txt, Qtd) [
+    Res = ""
+    K = 0
+    Enquanto K < Qtd [
+        Res = Res + Txt
+        K = K + 1
+    ]
+    Y = Res
+]
+
+# Barra de 10 blocos para um valor 'Atual' de 'Total'.
+Função Barra(Atual, Total) [
+    Nivel = Atual / Total * 10 + 0.5
+    Se Nivel > 10 [
+        Nivel = 10
+    ]
+    Cheios = Nivel - (Nivel % 1)
+    Y = Repetir("█", Cheios) + Repetir("░", 10 - Cheios)
+]
+
+# Numero como texto (JSON.Stringify de numero devolve so os digitos).
+Função Num(Valor) [
+    Y = JSON.Stringify(Valor)
+]
+
+# Codificacao de URL (percent-encoding) de TODOS os bytes, incluindo UTF-8.
+# Usa o Hex.Encode nativo: cada par de digitos hexa vira "%XX".
+Função Codificar_Url(Txt) [
+    Res = ""
+    Se Txt != null [
+        Hexa = Hex.Encode(Txt)
+        K = 0
+        Enquanto Hexa[K] != null [
+            Par = Hexa[K] + Hexa[K + 1]
+            Res = Res + "%" + Par
+            K = K + 2
+        ]
+    ]
+    Y = Res
+]
+
+Função Estado_Texto(Valor) [
+    Se Valor == true [
+        Y = "✅ Ativado"
+    ] Senao [
+        Y = "❌ Desativado"
+    ]
+]
+
+# ----- src/nucleo/configuracao.ng -----
+# ------------------------------------------------------------
+# configuracao.ng - equivalente a config.lua + painel de estado.
+# O estado fica em dados/config.json (persistente entre execucoes).
+# ------------------------------------------------------------
+
+Função Config_Carregar() [
+    Se FS.Exists(CAMINHO_CONFIG) == true [
+        Texto = FS.ReadFile(CAMINHO_CONFIG)
+        Se Texto != null [
+            Lido = JSON.Parse(Texto)
+            Se Lido != null [
+                CFG = Lido
+            ]
+        ]
+    ]
+    Y = CFG
+]
+
+Função Config_Salvar() [
+    FS.WriteFile(CAMINHO_CONFIG, JSON.Stringify(CFG))
+    Y = true
+]
+
+# Chaves de funcionalidade: fun, admin, downloader (mesmos nomes do Lua).
+# Modulos fora dessa lista (menus, ia, sistema...) nunca sao desligados.
+Função Modulo_Ativo(Chave) [
+    Ativo = true
+    Se Chave == "fun" [
+        Ativo = CFG.funcionalidades.fun
+    ]
+    Se Chave == "admin" [
+        Ativo = CFG.funcionalidades.admin
+    ]
+    Se Chave == "downloader" [
+        Ativo = CFG.funcionalidades.downloader
+    ]
+    Y = Ativo == true
+]
+
+# Liga/desliga uma funcionalidade. Devolve o novo estado ou null se a chave for invalida.
+Função Alternar_Modulo(Chave) [
+    Achou = false
+    Atual = false
+    Se Chave == "fun" [
+        Achou = true
+        Atual = CFG.funcionalidades.fun
+    ]
+    Se Chave == "admin" [
+        Achou = true
+        Atual = CFG.funcionalidades.admin
+    ]
+    Se Chave == "downloader" [
+        Achou = true
+        Atual = CFG.funcionalidades.downloader
+    ]
+    Resultado = null
+    Se Achou == true [
+        Novo = true
+        Se Atual == true [
+            Novo = false
+        ]
+        Se Chave == "fun" [
+            CFG.funcionalidades.fun = Novo
+        ]
+        Se Chave == "admin" [
+            CFG.funcionalidades.admin = Novo
+        ]
+        Se Chave == "downloader" [
+            CFG.funcionalidades.downloader = Novo
+        ]
+        Resultado = Novo
+        Config_Salvar()
+    ]
+    Y = Resultado
+]
+
+# ----- src/nucleo/transporte.ng -----
+# ------------------------------------------------------------
+# transporte.ng - ponte entre o AstraBot e o conector do WhatsApp.
+#
+# A NG v0.3 nao tem WebSocket nem criptografia do protocolo do WhatsApp
+# (Noise/Signal), entao o conector roda FORA da NG. A comunicacao e feita
+# por arquivos JSON (ver LEIA-ME.md, secao "Contrato da ponte"):
+#   dados/entrada.json  <- o conector grava as mensagens recebidas
+#   dados/saida.json    <- a NG grava as acoes para o conector executar
+# ------------------------------------------------------------
+
+Função Ler_Entrada() [
+    Lista = JSON.Parse("[]")
+    Se FS.Exists(CAMINHO_ENTRADA) == true [
+        Texto = FS.ReadFile(CAMINHO_ENTRADA)
+        FS.Remove(CAMINHO_ENTRADA)
+        Se Texto != null [
+            Lido = JSON.Parse(Texto)
+            Se Lido != null [
+                Lista = Lido
+            ]
+        ]
+    ]
+    Y = Lista
+]
+
+Função Carregar_Lista(Caminho) [
+    Lista = JSON.Parse("[]")
+    Se FS.Exists(Caminho) == true [
+        Texto = FS.ReadFile(Caminho)
+        Se Texto != null [
+            Lido = JSON.Parse(Texto)
+            Se Lido != null [
+                Lista = Lido
+            ]
+        ]
+    ]
+    Y = Lista
+]
+
+Função Salvar_Lista(Caminho, Lista) [
+    FS.WriteFile(Caminho, JSON.Stringify(Lista))
+    Y = true
+]
+
+# Acumula uma acao na saida (JSON montado como texto, pois a NG nao tem 'push').
+Função Adicionar_Saida(Acao) [
+    Texto = JSON.Stringify(Acao)
+    Se SAIDA_QTD == 0 [
+        SAIDA_TXT = Texto
+    ] Senao [
+        SAIDA_TXT = SAIDA_TXT + "," + Texto
+    ]
+    SAIDA_QTD = SAIDA_QTD + 1
+    Y = true
+]
+
+# Envia um texto para o chat de onde veio a mensagem.
+Função Responder(Ctx, Conteudo) [
+    Acao = JSON.Parse("{}")
+    Acao.tipo = "texto"
+    Acao.chat = Ctx.chat
+    Acao.texto = Conteudo
+    Adicionar_Saida(Acao)
+    Y = true
+]
+
+# Envia texto com botoes nativos pelo WhatsApp Web (@wacore).
+# 'Botoes' e um array de tabelas {id, titulo}. Os ids devem comecar com o
+# prefixo do bot para que o toque do usuario caia no despachante; o clique
+# chega como texto/botao_id e e convertido em comando por Id_Para_Comando.
+# A acao e consumida por Nativo_Enviar_Fila -> Wacore.EnviarBotoes.
+Função Responder_Botoes(Ctx, Conteudo, Botoes) [
+    Acao = JSON.Parse("{}")
+    Acao.tipo = "botoes"
+    Acao.chat = Ctx.chat
+    Acao.texto = Conteudo
+    Acao.botoes = Botoes
+    Adicionar_Saida(Acao)
+    Y = true
+]
+
+# Pede ao conector uma operacao de grupo (ban, fechar, setnome...).
+Função Acao_Grupo(Ctx, Operacao, Alvo, Valor) [
+    Acao = JSON.Parse("{}")
+    Acao.tipo = "grupo"
+    Acao.acao = Operacao
+    Acao.chat = Ctx.chat
+    Acao.alvo = Alvo
+    Acao.valor = Valor
+    Adicionar_Saida(Acao)
+    Y = true
+]
+
+# Pede ao conector o download de uma midia (a NG nao baixa nada sozinha).
+Função Baixar_Midia(Ctx, Plataforma, Url) [
+    Acao = JSON.Parse("{}")
+    Acao.tipo = "baixar_midia"
+    Acao.chat = Ctx.chat
+    Acao.plataforma = Plataforma
+    Acao.url = Url
+    Adicionar_Saida(Acao)
+    Y = true
+]
+
+Função Gravar_Saida() [
+    FS.WriteFile(CAMINHO_SAIDA, "[" + SAIDA_TXT + "]")
+    Y = SAIDA_QTD
+]
+
+# ----- src/nucleo/conexao.ng -----
+# ------------------------------------------------------------
+# conexao.ng - liga o conector do WhatsApp (luvit + Lua) e mostra na tela
+# o QR Code e o estado da conexao.
+#
+# O conector (NG-modulos/whatsapp/conector.lua) roda em segundo plano e grava:
+#   dados/status.json  -> {"status":"conectando|online|desconectado", ...}
+#   dados/qr.txt       -> texto do QR de pareamento (muda a cada ~20 s)
+#   dados/conector.log -> tudo o que o conector escreve
+# ------------------------------------------------------------
+
+CONEXAO_ULTIMO_STATUS = ""
+CONEXAO_ULTIMO_QR = ""
+CONEXAO_REINICIOS = 0
+CONEXAO_DESCONHECIDO = 0
+
+Função Conexao_Status() [
+    Atual = "desconhecido"
+    Se FS.Exists("dados/status.json") == true [
+        Texto = FS.ReadFile("dados/status.json")
+        Se Texto != null [
+            Lido = JSON.Parse(Texto)
+            Se Lido != null [
+                Atual = Lido.status
+            ]
+        ]
+    ]
+    Y = Atual
+]
+
+Função Conexao_Iniciar() [
+    FS.Mkdir("dados")
+
+    # Encerra um conector que tenha ficado rodando de uma execucao anterior,
+    # para nao ter dois processos gerando QR ao mesmo tempo.
+    # O padrao "conector[.]lua" evita que o pkill acerte a si mesmo.
+    Process.Run("pkill -f 'conector[.]lua' >/dev/null 2>&1")
+    Time.Sleep(400)
+
+    # status/QR antigos de uma execucao anterior nao valem mais
+    FS.Remove("dados/status.json")
+    FS.Remove("dados/qr.txt")
+    FS.Remove("dados/whatsapp.pid")
+
+    Achou = Process.Run("command -v luvit")
+    Se Achou == null [
+        Achou = ""
+    ]
+    Se Tamanho_Texto(Achou) < 2 [
+        Print "[WhatsApp] ❌ O comando 'luvit' não foi encontrado no PATH."
+        Print "[WhatsApp]    O conector do WhatsApp precisa dele. Sem o luvit o bot"
+        Print "[WhatsApp]    funciona só pela ponte de arquivos (dados/entrada.json)."
+        Y = false
+    ] Senao [
+        Print "[WhatsApp] Iniciando conector (luvit) em segundo plano..."
+        Process.Run("luvit NG-modulos/whatsapp/conector.lua > dados/conector.log 2>&1 &")
+        Y = true
+    ]
+]
+
+# Chamada a cada ciclo: mostra mudancas de status e QR novo (uma vez cada).
+Função Conexao_Atualizar() [
+    St = Conexao_Status()
+    Se St != CONEXAO_ULTIMO_STATUS [
+        CONEXAO_ULTIMO_STATUS = St
+        Se St == "online" [
+            CONEXAO_REINICIOS = 0
+            Print "[WhatsApp] ✅ Conectado! Pronto para receber mensagens."
+        ]
+        Se St == "conectando" [
+            Print "[WhatsApp] Conectando ao WhatsApp Web..."
+        ]
+        Se St == "desconectado" [
+            Print "[WhatsApp] ⚠️ Conexão encerrada. Gerando novo QR Code..."
+            CONEXAO_REINICIOS = CONEXAO_REINICIOS + 1
+            Se CONEXAO_REINICIOS <= 30 [
+                Time.Sleep(800)
+                Conexao_Iniciar()
+                CONEXAO_ULTIMO_STATUS = ""
+                CONEXAO_ULTIMO_QR = ""
+            ] Senao [
+                Print "[WhatsApp] ❌ Muitas tentativas. Reinicie o bot para tentar de novo."
+            ]
+        ]
+    ]
+
+    # Watchdog: se o conector morrer sem gravar status nenhum, reinicia sozinho.
+    Se St == "desconhecido" [
+        CONEXAO_DESCONHECIDO = CONEXAO_DESCONHECIDO + 1
+        Se CONEXAO_DESCONHECIDO >= 15 [
+            CONEXAO_DESCONHECIDO = 0
+            CONEXAO_REINICIOS = CONEXAO_REINICIOS + 1
+            Se CONEXAO_REINICIOS <= 30 [
+                Print "[WhatsApp] Conector não respondeu. Reiniciando..."
+                Conexao_Iniciar()
+                CONEXAO_ULTIMO_STATUS = ""
+                CONEXAO_ULTIMO_QR = ""
+            ]
+        ]
+    ] Senao [
+        CONEXAO_DESCONHECIDO = 0
+    ]
+
+    Se St != "online" [
+        Se FS.Exists("dados/qr.txt") == true [
+            QrTexto = FS.ReadFile("dados/qr.txt")
+            Se QrTexto != null [
+                Se QrTexto != CONEXAO_ULTIMO_QR [
+                    CONEXAO_ULTIMO_QR = QrTexto
+                    Print ""
+                    Print "📲 ESCANEIE O QR CODE: WhatsApp > Dispositivos conectados > Conectar"
+                    Print QR.Terminal(QrTexto, "L")
+                    QR.SalvarPNG(QrTexto, "qr.png", 8, "L")
+                    QR.SalvarSVG(QrTexto, "qr.svg", "L")
+                    Print "(o QR é renovado sozinho a cada ~20 s; imagem em qr.png / qr.svg)"
+                ]
+            ]
+        ]
+    ]
+    Y = St
+]
+
+# ----- src/nativo.ng -----
+# ------------------------------------------------------------
+# nativo.ng - WhatsApp Web 100% nativo via @wacore (C/OpenSSL).
+# Sem Lua, sem luvit, sem API Business: o protocolo roda dentro do
+# proprio binario NG customizado.
+# ------------------------------------------------------------
+
+CAMINHO_CREDS = "dados/whatsapp_sessao"
+NATIVO_ESTADO = ""
+NATIVO_QR_ULTIMO = ""
+NATIVO_FALHAS = 0
+
+# Converte uma mensagem do @wacore para o formato de contexto do AstraBot.
+Função Nativo_Mensagem(M) [
+    Msg = JSON.Parse("{}")
+    Msg.chat = M.chat
+    Msg.id = M.id
+    Msg.remetente = M.de
+    Se M.autor != null [
+        Msg.remetente = M.autor
+    ]
+    Msg.nome = M.de
+    Se M.nome != null [
+        Se Tamanho_Texto(M.nome) > 0 [
+            Msg.nome = M.nome
+        ]
+    ]
+    Msg.texto = M.texto
+    Se M.botao_id != null [
+        Se Tamanho_Texto(M.botao_id) > 0 [
+            Msg.texto = M.botao_id
+        ]
+    ]
+    Msg.grupo = M.grupo == true
+    Msg.admin = false
+    Msg.botAdmin = false
+    Msg.mencionados = JSON.Parse("[]")
+    Y = Msg
+]
+
+# Executa as acoes acumuladas pela fila do bot no WhatsApp Web nativo.
+Função Nativo_Enviar_Fila() [
+    Se SAIDA_QTD > 0 [
+        Acoes = JSON.Parse("[" + SAIDA_TXT + "]")
+        Loop A in Acoes [
+            Se A.tipo == "texto" [
+                Wacore.Enviar(A.chat, A.texto)
+            ]
+            Se A.tipo == "botoes" [
+                Wacore.EnviarBotoes(A.chat, A.texto, A.botoes)
+            ]
+        ]
+        SAIDA_TXT = ""
+        SAIDA_QTD = 0
+    ]
+    Y = true
+]
+
+# Mostra o QR uma unica vez por cada ref rotativo.
+Função Nativo_QR(Q) [
+    Se Q.disponivel == true [
+        Se Q.texto != NATIVO_QR_ULTIMO [
+            NATIVO_QR_ULTIMO = Q.texto
+            Print ""
+            Print "📲 ESCANEIE O QR CODE: WhatsApp > Dispositivos conectados > Conectar"
+            Print "   QR " + Num(Q.indice) + "/" + Num(Q.total) + " | estado: " + Q.estado
+            Print QR.Terminal(Q.texto, "L")
+            QR.SalvarPNG(Q.texto, "qr.png", 8, "L")
+            QR.SalvarSVG(Q.texto, "qr.svg", "L")
+            Print "(QR renovado automaticamente; imagens em qr.png / qr.svg)"
+        ]
+    ]
+    Y = true
+]
+
+# Um ciclo do loop principal: status, QR, mensagens e envio das respostas.
+Função Nativo_Atualizar() [
+    Estado = Wacore.Estado()
+    Se Estado != NATIVO_ESTADO [
+        NATIVO_ESTADO = Estado
+        Print "[WhatsApp] Estado: " + Estado
+        Se Estado == "online" [
+            NATIVO_QR_ULTIMO = ""
+            NATIVO_FALHAS = 0
+            Print "[WhatsApp] ✅ Conectado! Pronto para receber mensagens."
+        ]
+    ]
+    Erro = Wacore.Erro()
+    Se Erro != null [
+        Se Tamanho_Texto(Erro) > 0 [
+            NATIVO_FALHAS = NATIVO_FALHAS + 1
+            Se NATIVO_FALHAS == 1 [
+                Print "[WhatsApp] ⚠️ " + Erro
+            ]
+        ]
+    ]
+    Se Wacore.Pronto() == false [
+        Nativo_QR(Wacore.QR())
+    ]
+
+    Wacore.Atualizar(250)
+    MSGS = Wacore.Mensagens()
+    Total = JSON.Tamanho(MSGS)
+    Se Total > 0 [
+        Print "[AstraBot] Mensagens recebidas: " + Num(Total)
+        Loop M in MSGS [
+            Despachar(Nativo_Mensagem(M))
+        ]
+    ]
+    Nativo_Enviar_Fila()
+    Y = Total
+]
+
+Função Nativo_Iniciar() [
+    FS.Mkdir("dados/whatsapp_sessao")
+    Forcar = Env.Get("ASTRA_QR_FORCAR")
+    Se Forcar == null [
+        Forcar = ""
+    ]
+    Se Forcar == "1" [
+        Print "[WhatsApp] Forcando geracao de QR novo..."
+    ]
+    Print "[WhatsApp] Iniciando runtime nativo (@wacore, C/OpenSSL)..."
+    Ok = Wacore.Iniciar(CAMINHO_CREDS, Forcar == "1")
+    Print "[WhatsApp] Iniciar: " + JSON.Stringify(Ok)
+    Y = Ok
+]
+
+# ----- src/native_whatsapp.ng -----
+# ------------------------------------------------------------
+# native_whatsapp.ng - WhatsApp Business via biblioteca NATIVA da NG (@http).
+# Remove a dependencia do luvit: o bot de WhatsApp Business roda com o
+# HTTP nativo (Servidor + Post) da linguagem NG.
+# ------------------------------------------------------------
+
+PORTA_WB = 8080
+TOKEN_WB = ""
+NUMERO_ID_WB = ""
+VERIFY_TOKEN_WB = ""
+NUMERO_DESTINO_WB = ""
+
+Função WhatsAppNegocio_Configurar() [
+    PORTA_WB = 8080
+    TOKEN_WB = ""
+    NUMERO_ID_WB = ""
+    VERIFY_TOKEN_WB = ""
+    NUMERO_DESTINO_WB = ""
+    Se FS.Exists("dados/whatsapp_business.json") == true [
+        T = FS.ReadFile("dados/whatsapp_business.json")
+        Se T != null [
+            C = JSON.Parse(T)
+            Se C != null [
+                Se C.token != null [
+                    TOKEN_WB = C.token
+                ]
+                Se C.phone_number_id != null [
+                    NUMERO_ID_WB = C.phone_number_id
+                ]
+                Se C.verify_token != null [
+                    VERIFY_TOKEN_WB = C.verify_token
+                ]
+                Se C.numero_destino != null [
+                    NUMERO_DESTINO_WB = C.numero_destino
+                ]
+            ]
+        ]
+    ]
+    Se FS.Exists("dados/bot_whatsapp.json") == true [
+        T = FS.ReadFile("dados/bot_whatsapp.json")
+        Se T != null [
+            C = JSON.Parse(T)
+            Se C != null [
+                Se C.porta != null [
+                    PORTA_WB = C.porta
+                ]
+                Se C.token != null [
+                    TOKEN_WB = C.token
+                ]
+                Se C.numero_id != null [
+                    NUMERO_ID_WB = C.numero_id
+                ]
+                Se C.verify_token != null [
+                    VERIFY_TOKEN_WB = C.verify_token
+                ]
+                Se C.numero_destino != null [
+                    NUMERO_DESTINO_WB = C.numero_destino
+                ]
+            ]
+        ]
+    ]
+    Y = true
+]
+
+Função WB_Separar(Txt, Sep) [
+    ItensTxt = ""
+    Qtd = 0
+    Atual = ""
+    K = 0
+    Enquanto Txt[K] != null [
+        Se Txt[K] == Sep [
+            ItensTxt = ItensTxt + Virgula(Qtd) + JSON.Stringify(Atual)
+            Qtd = Qtd + 1
+            Atual = ""
+        ] Senao [
+            Atual = Atual + Txt[K]
+        ]
+        K = K + 1
+    ]
+    ItensTxt = ItensTxt + Virgula(Qtd) + JSON.Stringify(Atual)
+    Y = JSON.Parse("[" + ItensTxt + "]")
+]
+
+Função WB_ValoresDaQuery(Url, Nome) [
+    Par = WB_Separar(Url, "&")
+    Qtd = JSON.Tamanho(Par)
+    I = 0
+    Res = ""
+    Achou = false
+    Enquanto I < Qtd [
+        Campo = Par[I]
+        Chave = ""
+        ValorTmp = ""
+        K2 = 0
+        EncontrouEq = false
+        Enquanto Campo[K2] != null [
+            Se Campo[K2] == "=" [
+                EncontrouEq = true
+            ] Senao [
+                Se EncontrouEq == false [
+                    Chave = Chave + Campo[K2]
+                ] Senao [
+                    ValorTmp = ValorTmp + Campo[K2]
+                ]
+            ]
+            K2 = K2 + 1
+        ]
+        Se Chave == Nome [
+            Res = ValorTmp
+            Achou = true
+        ]
+        I = I + 1
+    ]
+    Se Achou == true [
+        Y = Res
+    ] Senao [
+        Y = ""
+    ]
+]
+
+Função EnviarResposta(Para, Texto) [
+    URL = "https://graph.facebook.com/v19.0/" + NUMERO_ID_WB + "/messages"
+    Acao = JSON.Parse("{}")
+    Acao.messaging_product = "whatsapp"
+    Acao.recipient_type = "individual"
+    Acao.to = Para
+    Acao.type = "text"
+    Acao.text = JSON.Parse("{}")
+    Acao.text.body = Texto
+    Corpo = JSON.Stringify(Acao)
+    Resposta = HTTP.Post(URL, Corpo)
+    Print "[WhatsApp-Nativo] Resposta enviada. Status=" + Resposta.Status + " Ok=" + Resposta.Ok
+    Y = true
+]
+
+Função WhatsAppNegocio_Receber(Req, Res) [
+    Print "[WhatsApp-Nativo] POST /webhook recebido. Body=" + Req.Body
+    Dados = JSON.Parse(Req.Body)
+    Se Dados != null [
+        Mensagem = ""
+        Remetente = ""
+        Conteudo = ""
+        Se Dados.entry != null [
+            Mudar = Dados.entry
+            Se JSON.Tamanho(Mudar) > 0 [
+                Mudar2 = Mudar[0]
+                Se Mudar2 != null [
+                    Se Mudar2.changes != null [
+                        Mudar3 = Mudar2.changes
+                        Se JSON.Tamanho(Mudar3) > 0 [
+                            Mudar4 = Mudar3[0]
+                            Se Mudar4 != null [
+                                Se Mudar4.value != null [
+                                    Mudar5 = Mudar4.value
+                                    Se Mudar5.messages != null [
+                                        Mudar6 = Mudar5.messages
+                                        Se JSON.Tamanho(Mudar6) > 0 [
+                                            Mudar7 = Mudar6[0]
+                                            Se Mudar7 != null [
+                                                Remetente = Mudar7.from
+                                                Conteudo = ""
+                                                Se Mudar7.text != null [
+                                                    Conteudo = Mudar7.text.body
+                                                ]
+                                                Mensagem = Remetente + ": " + Conteudo
+                                                Print "[WhatsApp-Nativo] Mensagem recebida. " + Mensagem
+                                                EnviarResposta(Remetente, Conteudo)
+                                            ]
+                                        ]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ]
+    Y = true
+]
+
+Função WhatsAppNegocio_Verificar(Req, Res) [
+    Se Req.Method == "GET" [
+        Valor = WB_ValoresDaQuery(Req.Query, "hub.verify_token")
+        Se Valor == VERIFY_TOKEN_WB [
+            Desafio = WB_ValoresDaQuery(Req.Query, "hub.challenge")
+            Res.StatusCode = 200
+            Res.Body = Desafio
+            Y = true
+        ] Senao [
+            Res.StatusCode = 401
+            Res.Body = "negado"
+            Y = true
+        ]
+    ]
+    Se Req.Method == "POST" [
+        WhatsAppNegocio_Receber(Req, Res)
+    ]
+    Y = true
+]
+
+Função WhatsAppNegocio_Iniciar() [
+    WhatsAppNegocio_Configurar()
+    Servidor = HTTP.Servidor()
+    Servidor.Get("/webhook", WhatsAppNegocio_Verificar)
+    Servidor.Post("/webhook", WhatsAppNegocio_Verificar)
+    Print "[WhatsApp-Nativo] Bot WhatsApp Business nativo rodando. Webhook: /webhook (porta " + PortaTexto() + ")"
+    Servidor.Listen(PORTA_WB)
+    Y = true
+]
+
+Função PortaTexto() [
+    ValorPorta = PORTA_WB
+    Y = ValorPorta
+]
+
+# ----- src/nucleo/registro.ng -----
+# ------------------------------------------------------------
+# registro.ng - tabela de comandos (equivalente ao loader.lua).
+# Cada entrada: nome, aliases, modulo (chave de funcionalidade) e id
+# (qual comando interno executar). 'modulo' igual a "fun", "admin" ou
+# "downloader" faz o comando respeitar o liga/desliga do painel.
+# ------------------------------------------------------------
+
+REGISTRO = JSON.Parse('[
+{"nome":"menu","aliases":["ajuda","help"],"modulo":"menus","id":"menu"},
+{"nome":"voltar","aliases":["back"],"modulo":"menus","id":"voltar"},
+{"nome":"menu antigo","aliases":["menuantigo","menu_antigo","helptext"],"modulo":"menus","id":"menu_antigo"},
+{"nome":"botoes","aliases":["botao","button"],"modulo":"menus","id":"botoes"},
+{"nome":"painel","aliases":["settings","config"],"modulo":"config","id":"painel"},
+{"nome":"setname","aliases":[],"modulo":"config","id":"setname"},
+{"nome":"setprefix","aliases":[],"modulo":"config","id":"setprefix"},
+{"nome":"toggle","aliases":[],"modulo":"config","id":"toggle"},
+{"nome":"ship","aliases":["casal","shippar"],"modulo":"fun","id":"ship"},
+{"nome":"nivel","aliases":["xp","rank","patente","treinar"],"modulo":"fun","id":"nivel"},
+{"nome":"casar","aliases":[],"modulo":"fun","id":"casar"},
+{"nome":"divorcio","aliases":[],"modulo":"fun","id":"divorcio"},
+{"nome":"beijar","aliases":[],"modulo":"fun","id":"beijar"},
+{"nome":"abracar","aliases":[],"modulo":"fun","id":"abracar"},
+{"nome":"tapa","aliases":[],"modulo":"fun","id":"tapa"},
+{"nome":"gado","aliases":[],"modulo":"fun","id":"gado"},
+{"nome":"gay","aliases":[],"modulo":"fun","id":"gay"},
+{"nome":"lindo","aliases":[],"modulo":"fun","id":"lindo"},
+{"nome":"feio","aliases":[],"modulo":"fun","id":"feio"},
+{"nome":"rico","aliases":[],"modulo":"fun","id":"rico"},
+{"nome":"dado","aliases":[],"modulo":"fun","id":"dado"},
+{"nome":"moeda","aliases":[],"modulo":"fun","id":"moeda"},
+{"nome":"roleta","aliases":[],"modulo":"fun","id":"roleta"},
+{"nome":"8ball","aliases":[],"modulo":"fun","id":"8ball"},
+{"nome":"ban","aliases":["banir"],"modulo":"admin","id":"ban"},
+{"nome":"kick","aliases":["expulsar"],"modulo":"admin","id":"kick"},
+{"nome":"promover","aliases":["promote"],"modulo":"admin","id":"promover"},
+{"nome":"rebaixar","aliases":["demote"],"modulo":"admin","id":"rebaixar"},
+{"nome":"fechar","aliases":["close"],"modulo":"admin","id":"fechar"},
+{"nome":"abrir","aliases":["open"],"modulo":"admin","id":"abrir"},
+{"nome":"trancar","aliases":[],"modulo":"admin","id":"trancar"},
+{"nome":"destrancar","aliases":[],"modulo":"admin","id":"destrancar"},
+{"nome":"setnome","aliases":[],"modulo":"admin","id":"setnome"},
+{"nome":"setdesc","aliases":[],"modulo":"admin","id":"setdesc"},
+{"nome":"linkgrupo","aliases":["link"],"modulo":"admin","id":"linkgrupo"},
+{"nome":"revogarlink","aliases":["resetlink"],"modulo":"admin","id":"revogarlink"},
+{"nome":"tagall","aliases":["marcartodos","todos"],"modulo":"admin","id":"tagall"},
+{"nome":"admins","aliases":["marcaradmins"],"modulo":"admin","id":"admins"},
+{"nome":"hidetag","aliases":[],"modulo":"admin","id":"hidetag"},
+{"nome":"delete","aliases":["del","apagar"],"modulo":"admin","id":"delete"},
+{"nome":"limpar","aliases":["clear"],"modulo":"admin","id":"limpar"},
+{"nome":"infogrupo","aliases":[],"modulo":"admin","id":"infogrupo"},
+{"nome":"tiktok","aliases":["tt","tiktokdl"],"modulo":"downloader","id":"tiktok"},
+{"nome":"youtube","aliases":["yt","ytmp4"],"modulo":"downloader","id":"youtube"},
+{"nome":"instagram","aliases":["ig","reels"],"modulo":"downloader","id":"instagram"},
+{"nome":"twitter","aliases":["x","ttvideo"],"modulo":"downloader","id":"twitter"},
+{"nome":"facebook","aliases":["fb","fbvideo"],"modulo":"downloader","id":"facebook"},
+{"nome":"ia","aliases":["gpt","gemini","ai","bot"],"modulo":"ia","id":"ia"},
+{"nome":"ping","aliases":["p","status","deviceinfo","sysinfo","hardware","specs"],"modulo":"sistema","id":"ping"},
+{"nome":"info","aliases":["device","cpu","sistema","servidor"],"modulo":"sistema","id":"info"}
+]')
+
+# Acrescenta ao REGISTRO uma entrada por nome da lista (extras de diversao/admin).
+# Assim os extras aparecem no despachante e no menu antigo sem repetir dados.
+Função Registrar_Extras(Lista, Nomes, Modulo) [
+    Partes = ""
+    Qtd = 0
+    Loop Reg in Lista [
+        Partes = Partes + Virgula(Qtd) + JSON.Stringify(Reg)
+        Qtd = Qtd + 1
+    ]
+    Loop Nome in Nomes [
+        Novo = JSON.Parse("{}")
+        Novo.nome = Nome
+        Novo.aliases = JSON.Parse("[]")
+        Novo.modulo = Modulo
+        Novo.id = Nome
+        Partes = Partes + Virgula(Qtd) + JSON.Stringify(Novo)
+        Qtd = Qtd + 1
+    ]
+    Y = JSON.Parse("[" + Partes + "]")
+]
+
+# Brincadeiras extras: respondem com a mesma mensagem generica do Lua.
+EXTRAS_FUN = JSON.Parse('["fofoca","segredo","cantada","piada","charada","conselho","elogio","xingamento","signo","futuro","sorte","azar","meme","frase","desafio","verdade","consequencia","doxx","hackear","curar","abencoar","amaldiçoar","roubar","prender","soltar","beber","fumar","dancar","cantar","chorar","rir","dormir","acordar","sonhar","viajar","trabalhar","estudar","fugir","esconder","lutar","aplaudir","vaiar","duelo","batalha","apostar","mega-sena","loteria","pescar","cacar","cozinhar","comer","fome","sede","medo","coragem","paz","guerra","festa","balada","churrasco","pizza","hamburguer","cafe","cerveja","agua","doce","treino","academia","corrida","maratona","banho","cheiroso","fedido","fantasma","alien","zumbi","vampiro","lobisomem","mago","guerreiro","ninja","pirata","robo","heroi","vilao","clonado","ilusao","hipnose","teletransporte","voar","invisivel","superforca","velocidade","congelar","queimar","explodir","reviver"]')
+
+# Comandos de moderacao que ainda nao estao ligados ao conector.
+EXTRAS_ADMIN = JSON.Parse('["mute","unmute","warn","unwarn","warnlist","resetwarns","slowmode","antitoxic","antilink","antifake","antispam","autoreply","bemvindo","adeus","setwelcome","setleave","filter","unfilter","blacklist","whitelist","autosticker","blockcmd","unblockcmd","silenciar","dessilenciar","banfake","kickghosts","ghostlist","sorteio","resetrank","topativos","lockaudio","lockvideo","lockphoto","locksticker","locklinks"]')
+
+# Comandos de admin que exigem que o BOT seja administrador do grupo.
+PRECISA_BOT_ADMIN = JSON.Parse('["ban","kick","promover","rebaixar","fechar","abrir","trancar","destrancar","setnome","setdesc","linkgrupo","revogarlink"]')
+
+CATEGORIAS = JSON.Parse('["menus","config","fun","admin","downloader","ia","sistema"]')
+
+FRASES_SHIP = JSON.Parse('["🛫 Foram passar a lua de mel em Cabo Frio, mas perderam as malas no aeroporto.","🏝️ Alugaram uma cabana na praia, mas só comia miojo porque ninguém sabe cozinhar.","🏕️ Fizeram acampamento na floresta e fugiram de madrugada correndo de um javali.","🏨 Ficaram trancados no quarto de um hotel 5 estrelas porque esqueceram a senha da porta.","🛥️ Passearam de iate, mas os dois passaram mal com o balanço do mar e vomitaram juntos.","☕ Passaram a lua de mel inteira brigando por causa do último pedaço de pizza na geladeira."]')
+
+VEREDITOS = JSON.Parse('["Sim!","Não!","Talvez...","Até nunca mais! 💀"]')
+
+RESPOSTAS_8BALL = JSON.Parse('["Sim, com certeza!","Não conte com isso.","Provavelmente sim.","Minhas fontes dizem não.","Pergunte mais tarde."]')
+
+# Registra os extras depois que as listas existem (ver funcao acima).
+REGISTRO = Registrar_Extras(REGISTRO, EXTRAS_FUN, "fun")
+REGISTRO = Registrar_Extras(REGISTRO, EXTRAS_ADMIN, "admin")
+
+# ----- src/nucleo/contexto.ng -----
+# ------------------------------------------------------------
+# contexto.ng - equivalente ao 'context' montado no main.lua.
+# Cada mensagem vira um objeto Ctx com as permissoes ja calculadas.
+# ------------------------------------------------------------
+
+Função Criar_Contexto(Msg) [
+    Ctx = JSON.Parse("{}")
+    Ctx.chat = Msg.chat
+    Ctx.remetente = Msg.remetente
+    Ctx.nome = Msg.nome
+    Ctx.grupo = Msg.grupo == true
+    Ctx.admin = Msg.admin == true
+    Ctx.botAdmin = Msg.botAdmin == true
+    Ctx.dono = Msg.remetente == CFG.dono
+    Ctx.mencoes = Msg.mencionados
+    Ctx.texto = Msg.texto
+
+    # Suporte a grupos: identificar se e grupo e extrair autor
+    Se Ctx.grupo == true [
+        Ctx.autor_jid = Msg.remetente
+    ]
+
+    Y = Ctx
+]
+
+# ----- src/nucleo/despachante.ng -----
+# ------------------------------------------------------------
+# despachante.ng - equivalente ao astrabot.process_message do main.lua.
+# Fluxo: prefixo -> palavras -> nome do comando -> registro -> modulo -> comando.
+# ------------------------------------------------------------
+
+Função Achar_Comando(Nome) [
+    Achado = null
+    Loop Cmd in REGISTRO [
+        Se Cmd.nome == Nome [
+            Achado = Cmd
+        ]
+        Loop Al in Cmd.aliases [
+            Se Al == Nome [
+                Achado = Cmd
+            ]
+        ]
+    ]
+    Y = Achado
+]
+
+Função Rotear(Modulo, Id, Ctx) [
+    Se Modulo == "menus" [
+        Rotear_Menus(Id, Ctx)
+    ]
+    Se Modulo == "config" [
+        Rotear_Painel(Id, Ctx)
+    ]
+    Se Modulo == "fun" [
+        Rotear_Diversao(Id, Ctx)
+    ]
+    Se Modulo == "admin" [
+        Rotear_Admin(Id, Ctx)
+    ]
+    Se Modulo == "downloader" [
+        Rotear_Download(Id, Ctx)
+    ]
+    Se Modulo == "ia" [
+        Rotear_IA(Id, Ctx)
+    ]
+    Se Modulo == "sistema" [
+        Rotear_Sistema(Id, Ctx)
+    ]
+    Y = true
+]
+
+# Palavras ja separadas (Palavras[0] = comando). Trata o caso "menu antigo".
+Função Processar_Comando(Msg, Palavras) [
+    Nome = Minusculo(Palavras[0])
+    Args = Fatiar_Lista(Palavras, 1)
+    Se Nome == "menu" [
+        Se Args[0] == "antigo" [
+            Nome = "menu antigo"
+            Args = Fatiar_Lista(Args, 1)
+        ]
+    ]
+    Entrada = Achar_Comando(Nome)
+    Se Entrada != null [
+        Ctx = Criar_Contexto(Msg)
+        Ctx.prefixo = CFG.prefixo
+        Ctx.comando = Nome
+        Ctx.args = Args
+        Se Modulo_Ativo(Entrada.modulo) == true [
+            Rotear(Entrada.modulo, Entrada.id, Ctx)
+        ]
+    ]
+    Y = true
+]
+
+# IDs internos dos botoes/menus. Chegam como texto exato (um botao nativo
+# respondido, ou o usuario digitando o ID). Viram o comando de texto
+# equivalente e passam pelo MESMO Processar_Comando, sem sistema paralelo.
+Função Id_Para_Comando(Texto) [
+    Y = null
+    Se Texto == "ASTRA_MENU_HOME" [
+        Y = "menu"
+    ]
+    Se Texto == "ASTRA_MENU_FUN" [
+        Y = "menu diversao"
+    ]
+    Se Texto == "ASTRA_MENU_ADMIN" [
+        Y = "menu admin"
+    ]
+    Se Texto == "ASTRA_MENU_DOWNLOADS" [
+        Y = "menu downloads"
+    ]
+    Se Texto == "ASTRA_MENU_CONFIG" [
+        Y = "menu config"
+    ]
+    Se Texto == "ASTRA_MENU_LEGACY" [
+        Y = "menu antigo"
+    ]
+    Se Texto == "ASTRA_MENU_IA" [
+        Y = "menu ia"
+    ]
+    Se Texto == "ASTRA_MENU_SISTEMA" [
+        Y = "menu sistema"
+    ]
+    Se Texto == "🎮 Diversão" [
+        Y = "menu diversao"
+    ]
+    Se Texto == "🛡️ Administração" [
+        Y = "menu admin"
+    ]
+    Se Texto == "📥 Downloads" [
+        Y = "menu downloads"
+    ]
+    Se Texto == "🔙 Voltar" [
+        Y = "menu"
+    ]
+]
+
+# Aceita o prefixo configurado e tambem os prefixos usados pelo port
+# original (/sdcard/bot usa "!"). Assim o bot responde tanto a ".menu"
+# quanto a "!menu" / "/menu", sem depender de quem manda a mensagem.
+Função Corpo_Comando(Texto, Prefixo) [
+    Tam = Tamanho_Texto(Prefixo)
+    Res = null
+    Se Tam > 0 [
+        Inicio = Subtexto(Texto, 0, Tam)
+        Se Inicio == Prefixo [
+            Res = Subtexto(Texto, Tam, Tamanho_Texto(Texto) - Tam)
+        ]
+    ]
+    # Y deve ser atribuido por ultimo: chamadas de funcao sobrescrevem
+    # o registro de retorno da NG.
+    Y = Res
+]
+
+Função Despachar(Msg) [
+    Texto = Msg.texto
+    Se Texto != null [
+        Comando_Id = Id_Para_Comando(Texto)
+        Se Comando_Id != null [
+            Processar_Comando(Msg, Dividir_Palavras(Comando_Id))
+        ] Senao [
+            Corpo = Corpo_Comando(Texto, CFG.prefixo)
+            Se Corpo == null [
+                Corpo = Corpo_Comando(Texto, "!")
+            ]
+            Se Corpo == null [
+                Corpo = Corpo_Comando(Texto, "/")
+            ]
+            Se Corpo != null [
+                Palavras = Dividir_Palavras(Corpo)
+                Se JSON.Tamanho(Palavras) > 0 [
+                    Processar_Comando(Msg, Palavras)
+                ]
+            ]
+        ]
+    ]
+    Y = true
+]
+
+# ----- src/modulos/menus.ng -----
+# ------------------------------------------------------------
+# menus.ng - Sistema de Menus e Navegação do AstraBot NG
+# Suporta navegação textual completa e botões interativos nativos.
+# ------------------------------------------------------------
+
+Função Nome_Categoria(Cat) [
+    Nome = "📁 " + Maiusculo(Cat)
+    Se Cat == "menus" [
+        Nome = "📋 MENUS & NAVEGAÇÃO"
+    ]
+    Se Cat == "config" [
+        Nome = "⚙️ CONFIGURAÇÕES & PAINEL"
+    ]
+    Se Cat == "fun" [
+        Nome = "🎲 BRINCADEIRAS & DIVERSÃO"
+    ]
+    Se Cat == "admin" [
+        Nome = "🛡️ ADMINISTRAÇÃO & MODERAÇÃO"
+    ]
+    Se Cat == "downloader" [
+        Nome = "📥 DOWNLOADS & MÍDIAS"
+    ]
+    Se Cat == "ia" [
+        Nome = "🧠 INTELIGÊNCIA ARTIFICIAL"
+    ]
+    Se Cat == "sistema" [
+        Nome = "🖥️ SISTEMA & STATUS"
+    ]
+    Y = Nome
+]
+
+# Texto do menu principal (usado em mensagens de texto e como corpo de botões).
+Função Texto_Menu_Principal(P) [
+    Texto = "🌌 *ASTRA BOT — CENTRAL DE NAVEGAÇÃO* 🌌\n\n"
+    Texto = Texto + "Bem-vindo ao AstraBot! Desenvolvido 100% na *NG Language*.\n"
+    Texto = Texto + "Selecione uma categoria abaixo para ver os comandos:\n\n"
+    Texto = Texto + "🎮 *1. Diversão* — 100+ jogos e brincadeiras → `" + P + "menu diversao`\n"
+    Texto = Texto + "🛡️ *2. Administração* — 50+ ferramentas de grupo → `" + P + "menu admin`\n"
+    Texto = Texto + "📥 *3. Downloads* — TikTok, YouTube, Instagram e mais → `" + P + "menu downloads`\n"
+    Texto = Texto + "🧠 *4. Inteligência Artificial* — Chatbot inteligente → `" + P + "menu ia`\n"
+    Texto = Texto + "⚙️ *5. Configurações* — Painel e personalização → `" + P + "menu config`\n"
+    Texto = Texto + "🖥️ *6. Sistema* — Diagnóstico e latência → `" + P + "menu sistema`\n"
+    Texto = Texto + "📜 *7. Menu Antigo* — Catálogo completo em texto → `" + P + "menu antigo`\n\n"
+    Texto = Texto + "💡 _Dica: Digite o comando ou use o botão para navegar._"
+    Y = Texto
+]
+
+Função Botao_Item(Id, Titulo, Comando) [
+    Item = JSON.Parse("{}")
+    Item.id = Id
+    Item.titulo = Titulo
+    Item.comando = Comando
+    Y = JSON.Stringify(Item)
+]
+
+Função Cmd_Menu(Ctx) [
+    Sub = ""
+    Se Ctx.args[0] != null [
+        Sub = Minusculo(Ctx.args[0])
+    ]
+    Se Ctx.comando == "voltar" [
+        Sub = ""
+    ]
+    Chave = Sub
+    Se Sub == "fun" [
+        Chave = "diversao"
+    ]
+    Se Sub == "brincadeiras" [
+        Chave = "diversao"
+    ]
+    Se Sub == "download" [
+        Chave = "downloads"
+    ]
+    Se Sub == "ai" [
+        Chave = "ia"
+    ]
+    P = Ctx.prefixo
+
+    Se Chave == "" [
+        Partes = Botao_Item("ASTRA_MENU_FUN", "🎮 Diversão", P + "menu diversao")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_ADMIN", "🛡️ Administração", P + "menu admin")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_DOWNLOADS", "📥 Downloads", P + "menu downloads")
+        Botoes = JSON.Parse("[" + Partes + "]")
+        Responder_Botoes(Ctx, Texto_Menu_Principal(P), Botoes)
+    ]
+
+    Se Chave == "diversao" [
+        Texto = "╭───「 🎲 MENU BRINCADEIRAS 」───\n"
+        Texto = Texto + "│ Mais de 100 comandos interativos:\n"
+        Texto = Texto + "│ • " + P + "ship <@1> <@2> - Teste de casal\n"
+        Texto = Texto + "│ • " + P + "casar / " + P + "divorcio / " + P + "beijar\n"
+        Texto = Texto + "│ • " + P + "gado / " + P + "gay / " + P + "lindo / " + P + "rico\n"
+        Texto = Texto + "│ • " + P + "dado / " + P + "moeda / " + P + "roleta / " + P + "8ball\n"
+        Texto = Texto + "│ • " + P + "nivel / " + P + "xp / " + P + "treinar / " + P + "patente\n"
+        Texto = Texto + "│ • E mais 90+ brincadeiras e ações de RPG!\n"
+        Texto = Texto + "╰──────────────────────────────\n\n"
+        Texto = Texto + "🔙 Digite *" + P + "voltar* para retornar ao menu."
+        Partes = Botao_Item("ASTRA_MENU_HOME", "🔙 Voltar", P + "menu")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_ADMIN", "🛡️ Administração", P + "menu admin")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_LEGACY", "📜 Menu Completo", P + "menu antigo")
+        Botoes = JSON.Parse("[" + Partes + "]")
+        Responder_Botoes(Ctx, Texto, Botoes)
+    ]
+
+    Se Chave == "admin" [
+        Texto = "╭───「 🛡️ MENU ADMINISTRAÇÃO 」───\n"
+        Texto = Texto + "│ Controle e moderação completa para grupos:\n"
+        Texto = Texto + "│ • " + P + "ban <@user> / " + P + "kick <@user>\n"
+        Texto = Texto + "│ • " + P + "promover <@user> / " + P + "rebaixar <@user>\n"
+        Texto = Texto + "│ • " + P + "fechar / " + P + "abrir - Trancar chat\n"
+        Texto = Texto + "│ • " + P + "tagall / " + P + "admins / " + P + "hidetag <msg>\n"
+        Texto = Texto + "│ • " + P + "linkgrupo / " + P + "revogarlink\n"
+        Texto = Texto + "│ • " + P + "setnome <nome> / " + P + "setdesc <desc>\n"
+        Texto = Texto + "│ • " + P + "delete / " + P + "limpar / " + P + "infogrupo\n"
+        Texto = Texto + "╰──────────────────────────────\n\n"
+        Texto = Texto + "🔙 Digite *" + P + "voltar* para retornar ao menu."
+        Partes = Botao_Item("ASTRA_MENU_HOME", "🔙 Voltar", P + "menu")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_FUN", "🎮 Diversão", P + "menu diversao")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_CONFIG", "⚙️ Configurações", P + "menu config")
+        Botoes = JSON.Parse("[" + Partes + "]")
+        Responder_Botoes(Ctx, Texto, Botoes)
+    ]
+
+    Se Chave == "downloads" [
+        Texto = "╭───「 📥 MENU DOWNLOADS 」───\n"
+        Texto = Texto + "│ Baixe áudios e vídeos da internet:\n"
+        Texto = Texto + "│ • " + P + "tiktok <link> - Vídeos sem marca d'água\n"
+        Texto = Texto + "│ • " + P + "youtube <link> - Músicas e vídeos do YT\n"
+        Texto = Texto + "│ • " + P + "instagram <link> - Reels e posts do IG\n"
+        Texto = Texto + "│ • " + P + "twitter <link> - Mídias do Twitter/X\n"
+        Texto = Texto + "│ • " + P + "facebook <link> - Vídeos do Facebook\n"
+        Texto = Texto + "╰────────────────────────────\n\n"
+        Texto = Texto + "🔙 Digite *" + P + "voltar* para retornar ao menu."
+        Partes = Botao_Item("ASTRA_MENU_HOME", "🔙 Voltar", P + "menu")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_FUN", "🎮 Diversão", P + "menu diversao")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_LEGACY", "📜 Menu Completo", P + "menu antigo")
+        Botoes = JSON.Parse("[" + Partes + "]")
+        Responder_Botoes(Ctx, Texto, Botoes)
+    ]
+
+    Se Chave == "ia" [
+        Texto = "╭───「 🧠 INTELIGÊNCIA ARTIFICIAL 」───\n"
+        Texto = Texto + "│ Converse e tire dúvidas com IA avançada:\n"
+        Texto = Texto + "│ • " + P + "ia <pergunta> - Chatbot inteligente\n"
+        Texto = Texto + "│ • " + P + "gpt <pergunta> - Alias para IA\n"
+        Texto = Texto + "│ • " + P + "gemini <pergunta> - Alias para IA\n"
+        Texto = Texto + "╰────────────────────────────────────\n\n"
+        Texto = Texto + "🔙 Digite *" + P + "voltar* para retornar ao menu."
+        Partes = Botao_Item("ASTRA_MENU_HOME", "🔙 Voltar", P + "menu")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_FUN", "🎮 Diversão", P + "menu diversao")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_LEGACY", "📜 Menu Completo", P + "menu antigo")
+        Botoes = JSON.Parse("[" + Partes + "]")
+        Responder_Botoes(Ctx, Texto, Botoes)
+    ]
+
+    Se Chave == "config" [
+        Texto = "╭───「 ⚙️ PAINEL DE CONFIGURAÇÕES 」───\n"
+        Texto = Texto + "│ Personalize o bot em tempo real:\n"
+        Texto = Texto + "│ • " + P + "painel - Status geral do bot\n"
+        Texto = Texto + "│ • " + P + "setname <nome> - Renomear bot\n"
+        Texto = Texto + "│ • " + P + "setprefix <prefixo> - Alterar prefixo\n"
+        Texto = Texto + "│ • " + P + "toggle <fun|admin|downloader> - Ligar/desligar módulo\n"
+        Texto = Texto + "╰────────────────────────────────────\n\n"
+        Texto = Texto + "🔙 Digite *" + P + "voltar* para retornar ao menu."
+        Partes = Botao_Item("ASTRA_MENU_HOME", "🔙 Voltar", P + "menu")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_FUN", "🎮 Diversão", P + "menu diversao")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_LEGACY", "📜 Menu Completo", P + "menu antigo")
+        Botoes = JSON.Parse("[" + Partes + "]")
+        Responder_Botoes(Ctx, Texto, Botoes)
+    ]
+
+    Se Chave == "sistema" [
+        Texto = "╭───「 🖥️ MENU SISTEMA & STATUS 」───\n"
+        Texto = Texto + "│ Diagnóstico do runtime da NG Engine:\n"
+        Texto = Texto + "│ • " + P + "ping - CPU, GPU, RAM, uptime e status completo\n"
+        Texto = Texto + "│ • " + P + "info - Relatório completo do dispositivo\n"
+        Texto = Texto + "│ • " + P + "painel - Configurações ativas\n"
+        Texto = Texto + "╰───────────────────────────────────\n\n"
+        Texto = Texto + "🔙 Digite *" + P + "voltar* para retornar ao menu."
+        Partes = Botao_Item("ASTRA_MENU_HOME", "🔙 Voltar", P + "menu")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_FUN", "🎮 Diversão", P + "menu diversao")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_LEGACY", "📜 Menu Completo", P + "menu antigo")
+        Botoes = JSON.Parse("[" + Partes + "]")
+        Responder_Botoes(Ctx, Texto, Botoes)
+    ]
+
+    Y = true
+]
+
+Função Cmd_Menu_Antigo(Ctx) [
+    P = Ctx.prefixo
+    Texto = "╭───「 ⭐ *" + Maiusculo(CFG.nome) + "* ⭐ 」───\n"
+    Texto = Texto + "│ 👤 *Prefixo:* " + P + "\n"
+    Texto = Texto + "│ ⚙️ *Engine:* NG Language v0.3.0-alpha\n"
+    Texto = Texto + "╰──────────────────────\n\n"
+    Loop Cat in CATEGORIAS [
+        Texto = Texto + "╭───『 " + Nome_Categoria(Cat) + " 』\n"
+        Loop Cmd in REGISTRO [
+            Se Cmd.modulo == Cat [
+                Texto = Texto + "│ • " + P + Cmd.nome + "\n"
+            ]
+        ]
+        Texto = Texto + "╰───────────────\n\n"
+    ]
+    Texto = Texto + "💡 *Dica:* Digite *" + P + "menu* para navegar por categorias com botões."
+    Responder(Ctx, Texto)
+    Y = true
+]
+
+Função Cmd_Botoes(Ctx) [
+    P = Ctx.prefixo
+    Partes = Botao_Item("ASTRA_MENU_FUN", "🎮 Diversão", P + "menu diversao")
+    Partes = Partes + "," + Botao_Item("ASTRA_MENU_ADMIN", "🛡️ Administração", P + "menu admin")
+    Partes = Partes + "," + Botao_Item("ASTRA_MENU_DOWNLOADS", "📥 Downloads", P + "menu downloads")
+    Botoes = JSON.Parse("[" + Partes + "]")
+    Conteudo = "🌌 *ASTRA BOT — CENTRAL DE NAVEGAÇÃO*\nEscolha uma categoria:\n\n"
+    Conteudo = Conteudo + "⚙️ Configurações: *" + P + "menu config*\n"
+    Conteudo = Conteudo + "📜 Menu antigo: *" + P + "menu antigo*"
+    Responder_Botoes(Ctx, Conteudo, Botoes)
+    Y = true
+]
+
+Função Rotear_Menus(Id, Ctx) [
+    Se Id == "menu" [
+        Cmd_Menu(Ctx)
+    ]
+    Se Id == "botoes" [
+        Cmd_Botoes(Ctx)
+    ]
+    Se Id == "voltar" [
+        Cmd_Menu(Ctx)
+    ]
+    Se Id == "menu_antigo" [
+        Cmd_Menu_Antigo(Ctx)
+    ]
+    Y = true
+]
+
+# ----- src/modulos/painel.ng -----
+# ------------------------------------------------------------
+# painel.ng - equivalente a modules/config/panel.lua
+# (painel, setname, setprefix, toggle). Somente o dono altera a configuracao.
+# ------------------------------------------------------------
+
+Função Cmd_Painel(Ctx) [
+    P = Ctx.prefixo
+    Texto = "⚙️ *PAINEL DE CONTROLE - " + Maiusculo(CFG.nome) + "*\n\n"
+    Texto = Texto + "• *Nome:* " + CFG.nome + "\n"
+    Texto = Texto + "• *Prefixo:* " + CFG.prefixo + "\n\n"
+    Texto = Texto + "*Status dos Módulos:*\n"
+    Texto = Texto + "• Brincadeiras: " + Estado_Texto(CFG.funcionalidades.fun) + "\n"
+    Texto = Texto + "• Moderação: " + Estado_Texto(CFG.funcionalidades.admin) + "\n"
+    Texto = Texto + "• Downloads: " + Estado_Texto(CFG.funcionalidades.downloader) + "\n\n"
+    Texto = Texto + "*Comandos de Ajuste:*\n"
+    Texto = Texto + "🔧 *" + P + "setname <nome>* - Altera o nome\n"
+    Texto = Texto + "🔧 *" + P + "setprefix <prefixo>* - Altera o prefixo\n"
+    Texto = Texto + "🔧 *" + P + "toggle <modulo>* - Ativa/desativa (fun, admin, downloader)\n\n"
+    Texto = Texto + "🔙 Digite *" + P + "voltar* para o menu principal."
+    Responder(Ctx, Texto)
+    Y = true
+]
+
+Função Cmd_Setname(Ctx) [
+    Se Ctx.dono == true [
+        Novo = Juntar_Trecho(Ctx.args, 0, 9999)
+        Se Novo == "" [
+            Responder(Ctx, "❌ Forneça o novo nome. Ex: " + Ctx.prefixo + "setname AstraBot")
+        ] Senao [
+            CFG.nome = Novo
+            Config_Salvar()
+            Responder(Ctx, "✅ Nome alterado com sucesso para: *" + Novo + "*")
+        ]
+    ] Senao [
+        Responder(Ctx, "❌ Apenas o dono pode alterar o nome do bot!")
+    ]
+    Y = true
+]
+
+Função Cmd_Setprefix(Ctx) [
+    Se Ctx.dono == true [
+        Novo = Ctx.args[0]
+        Se Novo == null [
+            Responder(Ctx, "❌ Forneça o novo prefixo. Ex: " + Ctx.prefixo + "setprefix .")
+        ] Senao [
+            CFG.prefixo = Novo
+            Config_Salvar()
+            Responder(Ctx, "✅ Prefixo alterado com sucesso para: *" + Novo + "*")
+        ]
+    ] Senao [
+        Responder(Ctx, "❌ Apenas o dono pode alterar o prefixo!")
+    ]
+    Y = true
+]
+
+Função Cmd_Toggle(Ctx) [
+    Se Ctx.dono == true [
+        Modulo = ""
+        Se Ctx.args[0] != null [
+            Modulo = Minusculo(Ctx.args[0])
+        ]
+        Novo = Alternar_Modulo(Modulo)
+        Se Novo == null [
+            Responder(Ctx, "❌ Módulo inválido! Escolha entre: fun, admin, downloader")
+        ] Senao [
+            Estado = "Desativado"
+            Se Novo == true [
+                Estado = "Ativado"
+            ]
+            Responder(Ctx, "✅ Módulo *" + Modulo + "* atualizado para: " + Estado)
+        ]
+    ] Senao [
+        Responder(Ctx, "❌ Apenas o dono pode gerenciar módulos!")
+    ]
+    Y = true
+]
+
+Função Rotear_Painel(Id, Ctx) [
+    Se Id == "painel" [
+        Cmd_Painel(Ctx)
+    ]
+    Se Id == "setname" [
+        Cmd_Setname(Ctx)
+    ]
+    Se Id == "setprefix" [
+        Cmd_Setprefix(Ctx)
+    ]
+    Se Id == "toggle" [
+        Cmd_Toggle(Ctx)
+    ]
+    Y = true
+]
+
+# ----- src/modulos/diversao.ng -----
+# ------------------------------------------------------------
+# diversao.ng - equivalente a modules/fun/fun.lua, comando/ship.lua
+# e comando/nivel.lua (XP + patentes).
+# ------------------------------------------------------------
+
+# ---------- ship: casal, lua de mel e veredito ----------
+Função Cmd_Ship(Ctx) [
+    Toks = Ctx.args
+    Total = JSON.Tamanho(Toks)
+    Pos = -1
+    I = 0
+    Loop Tok in Toks [
+        Se Tok == "e" [
+            Se Pos == -1 [
+                Pos = I
+            ]
+        ]
+        Se Tok == "E" [
+            Se Pos == -1 [
+                Pos = I
+            ]
+        ]
+        I = I + 1
+    ]
+
+    Nome1 = null
+    Nome2 = null
+    Se Pos > 0 [
+        Se Pos < Total - 1 [
+            Nome1 = Juntar_Trecho(Toks, 0, Pos - 1)
+            Nome2 = Juntar_Trecho(Toks, Pos + 1, Total - 1)
+        ]
+    ]
+    Se Pos == -1 [
+        Se Total >= 2 [
+            Nome1 = Toks[0]
+            Nome2 = Toks[Total - 1]
+        ]
+        # um nome sozinho so vale quando ha exatamente uma mencao
+        Se Total == 1 [
+            Se Ctx.mencoes != null [
+                Se JSON.Tamanho(Ctx.mencoes) == 1 [
+                    Nome1 = Toks[0]
+                    Nome2 = "Alguém misterioso"
+                ]
+            ]
+        ]
+    ]
+
+    Invalido = false
+    Se Nome1 == null [
+        Invalido = true
+    ]
+    Se Nome2 == null [
+        Invalido = true
+    ]
+    Se Invalido == true [
+        P = Ctx.prefixo
+        Responder(Ctx, "❌ Manda direito, mano! Exemplos de uso:\n• `" + P + "ship Ana e Bia`\n• `" + P + "ship Cleitin e Marinalva`")
+    ] Senao [
+        Porc = Aleatorio(101)
+
+        # 3 frases distintas, sorteadas entre as 6 da lista
+        Ia = Aleatorio(6)
+        Ib = (Ia + 1 + Aleatorio(5)) % 6
+        Ic = (Ia + 1 + Aleatorio(5)) % 6
+        Enquanto Ic == Ib [
+            Ic = (Ia + 1 + Aleatorio(5)) % 6
+        ]
+        Veredito = VEREDITOS[Aleatorio(4)]
+
+        Texto = "💘 *SHIPPADOR OFICIAL DO MAKU* 💘\n\n"
+        Texto = Texto + "💞 *Casal:* " + Nome1 + " & " + Nome2 + "\n"
+        Texto = Texto + "❤️ *Compatibilidade:* " + Num(Porc) + "%\n"
+        Texto = Texto + "[" + Barra(Porc, 100) + "]\n\n"
+        Texto = Texto + "🌙 *Como foi a Lua de Mel:*\n"
+        Texto = Texto + "• " + FRASES_SHIP[Ia] + "\n"
+        Texto = Texto + "• " + FRASES_SHIP[Ib] + "\n"
+        Texto = Texto + "• " + FRASES_SHIP[Ic] + "\n\n"
+        Texto = Texto + "🤔 *Esse casal daí é certo?*\n"
+        Texto = Texto + "👉 *Resposta:* " + Veredito
+        Responder(Ctx, Texto)
+    ]
+    Y = true
+]
+
+# ---------- nivel / treinar / ficha (XP e patentes militares) ----------
+
+Função Patente(Nivel) [
+    Nome = "Recruta 🪖"
+    Se Nivel >= 3 [
+        Nome = "Soldado 🛡️"
+    ]
+    Se Nivel >= 7 [
+        Nome = "Cabo 🎖️"
+    ]
+    Se Nivel >= 12 [
+        Nome = "Sargento ⚔️"
+    ]
+    Se Nivel >= 18 [
+        Nome = "Tenente 🌟"
+    ]
+    Se Nivel >= 25 [
+        Nome = "Capitão 🦅"
+    ]
+    Se Nivel >= 35 [
+        Nome = "Coronel 👑"
+    ]
+    Se Nivel >= 50 [
+        Nome = "General do Exército 🔥"
+    ]
+    Y = Nome
+]
+
+# Procura o registro de um usuario pelo id (devolve referencia ou null).
+Função Buscar_Registro(Lista, Id) [
+    Achado = null
+    Loop Reg in Lista [
+        Se Reg.id == Id [
+            Achado = Reg
+        ]
+    ]
+    Y = Achado
+]
+
+# Devolve uma NOVA lista com todos os registros + o novo usuario.
+# (A NG nao tem 'push' nem atribuicao por indice dinamico: reconstruimos o JSON.)
+Função Adicionar_Registro(Lista, Id, Nome) [
+    Partes = ""
+    Qtd = 0
+    Loop Reg in Lista [
+        Partes = Partes + Virgula(Qtd) + JSON.Stringify(Reg)
+        Qtd = Qtd + 1
+    ]
+    Novo = JSON.Parse("{}")
+    Novo.id = Id
+    Novo.nome = Nome
+    Novo.xp = 0
+    Novo.nivel = 0
+    Novo.ultimo = 0
+    Novo.total = 0
+    Partes = Partes + Virgula(Qtd) + JSON.Stringify(Novo)
+    Y = JSON.Parse("[" + Partes + "]")
+]
+
+Função Cmd_Nivel(Ctx) [
+    Db = Carregar_Lista(CAMINHO_XP)
+    Id = Ctx.remetente
+    Nome = Ctx.nome
+    Se Nome == null [
+        Nome = "Soldado"
+    ]
+    Rec = Buscar_Registro(Db, Id)
+    Se Rec == null [
+        Db = Adicionar_Registro(Db, Id, Nome)
+        Rec = Buscar_Registro(Db, Id)
+    ]
+    Agora = Date.Now()
+    Treinar = Ctx.comando == "treinar"
+
+    Se Treinar == true [
+        Restante = Rec.ultimo + 300 - Agora
+        Se Restante > 0 [
+            Minutos = (Restante + 59) / 60
+            Minutos = Minutos - (Minutos % 1)
+            Responder(Ctx, "⏳ Calma, recruta! Descanse as pernas por mais " + Num(Minutos) + " minuto(s) antes de treinar de novo.")
+        ] Senao [
+            Ganho = Faixa(15, 35)
+            Rec.xp = Rec.xp + Ganho
+            Rec.ultimo = Agora
+            Rec.total = Rec.total + 1
+            Subiu = false
+            Limite = (Rec.nivel + 1) * 100
+            Se Rec.xp >= Limite [
+                Rec.nivel = Rec.nivel + 1
+                Subiu = true
+            ]
+            Se Subiu == true [
+                Responder(Ctx, "🎉 *LEVEL UP! PARABÉNS, SOLDADO!* 🎉\n\n👤 " + Nome + "\n⭐ Subiu para o *Nível " + Num(Rec.nivel) + "*!\n🎖️ Nova Patente: *" + Patente(Rec.nivel) + "*\n✨ XP Ganho: +" + Num(Ganho) + " XP")
+            ] Senao [
+                Proximo = (Rec.nivel + 1) * 100
+                Responder(Ctx, "🏋️ *TREINO CONCLUÍDO!*\n\n👤 " + Nome + "\n✨ XP Ganho: +" + Num(Ganho) + " XP\n📊 XP: " + Num(Rec.xp) + " / " + Num(Proximo) + "\n🎖️ Patente: *" + Patente(Rec.nivel) + "*")
+            ]
+        ]
+    ] Senao [
+        Proximo = (Rec.nivel + 1) * 100
+        Responder(Ctx, "🪖 *FICHA DE SERVIÇO* 🪖\n\n👤 " + Nome + "\n🎖️ Patente: *" + Patente(Rec.nivel) + "*\n⭐ Nível: " + Num(Rec.nivel) + "\n📊 XP: " + Num(Rec.xp) + " / " + Num(Proximo) + "\n[" + Barra(Rec.xp, Proximo) + "]\n🏋️ Treinos: " + Num(Rec.total) + "\n\n💡 Use `" + Ctx.prefixo + "treinar` para ganhar XP!")
+    ]
+
+    # salva sempre (inclusive quando o usuario acabou de ser criado)
+    Salvar_Lista(CAMINHO_XP, Db)
+    Y = true
+]
+
+# ---------- brincadeiras de respostas simples ----------
+
+Função Brincadeira_Generica(Ctx, Nome) [
+    Sufixo = ""
+    Se Ctx.args[0] != null [
+        Sufixo = " em " + Ctx.args[0]
+    ]
+    Responder(Ctx, "✨ *[AstraBot Fun]* Ação *" + Nome + "* disparada" + Sufixo + "! Resultado divertido concluído.")
+    Y = true
+]
+
+Função Rotear_Diversao(Id, Ctx) [
+    Alvo = Ctx.args[0]
+    Se Id == "ship" [
+        Cmd_Ship(Ctx)
+    ]
+    Se Id == "nivel" [
+        Cmd_Nivel(Ctx)
+    ]
+    Se Id == "casar" [
+        Se Alvo == null [
+            Alvo = "o vácuo"
+        ]
+        Responder(Ctx, "💍 Pedido de casamento feito para " + Alvo + "! Aceita?")
+    ]
+    Se Id == "divorcio" [
+        Responder(Ctx, "💔 Divórcio assinado com sucesso. Fila anda!")
+    ]
+    Se Id == "beijar" [
+        Se Alvo == null [
+            Alvo = "alguém"
+        ]
+        Responder(Ctx, "💋 Beijo estalado enviado para " + Alvo + "!")
+    ]
+    Se Id == "abracar" [
+        Responder(Ctx, "🤗 Aquele abraço quentinho enviado!")
+    ]
+    Se Id == "tapa" [
+        Responder(Ctx, "🖐️💥 Tapão estalado aplicado com sucesso!")
+    ]
+    Se Id == "gado" [
+        Responder(Ctx, "🐂 Nível de gado: *" + Num(Aleatorio(101)) + "%*!")
+    ]
+    Se Id == "gay" [
+        Responder(Ctx, "🌈 Nível arco-íris: *" + Num(Aleatorio(101)) + "%*!")
+    ]
+    Se Id == "lindo" [
+        Responder(Ctx, "✨ Nível de beleza: *" + Num(Aleatorio(101)) + "%*! Muito charme!")
+    ]
+    Se Id == "feio" [
+        Responder(Ctx, "🧌 Nível de feiura: *" + Num(Aleatorio(101)) + "%*!")
+    ]
+    Se Id == "rico" [
+        Responder(Ctx, "💰 Chance de enriquecer: *" + Num(Aleatorio(101)) + "%*!")
+    ]
+    Se Id == "dado" [
+        Responder(Ctx, "🎲 O dado rolou e caiu no número: *" + Num(Faixa(1, 6)) + "*!")
+    ]
+    Se Id == "moeda" [
+        Lado = "COROA"
+        Se Aleatorio(2) == 0 [
+            Lado = "CARA"
+        ]
+        Responder(Ctx, "🪙 Jogou a moeda... Deu *" + Lado + "*!")
+    ]
+    Se Id == "roleta" [
+        Se Aleatorio(5) == 0 [
+            Responder(Ctx, "💥 *POW!* O tambor disparou! F no chat.")
+        ] Senao [
+            Responder(Ctx, "😅 *CLIQUE!* Você sobreviveu ileso!")
+        ]
+    ]
+    Se Id == "8ball" [
+        Responder(Ctx, "🎱 *AstraBot 8-Ball:* " + RESPOSTAS_8BALL[Aleatorio(5)])
+    ]
+    Se Pertence(EXTRAS_FUN, Id) == true [
+        Brincadeira_Generica(Ctx, Id)
+    ]
+    Y = true
+]
+
+# ----- src/modulos/admin.ng -----
+# ------------------------------------------------------------
+# admin.ng - equivalente a modules/admin/admin.lua
+#
+# Diferenca importante: no Lua original as acoes eram simuladas
+# (respondiam "sucesso" sem fazer nada). Aqui cada acao de grupo vira
+# um pedido ao conector (tipo "grupo" em dados/saida.json), que e quem
+# realmente fala com o WhatsApp. Os comandos extras que ainda nao tem
+# acao no conector respondem que nao estao ligados (em vez de fingir).
+# ------------------------------------------------------------
+
+# Regras de acesso: grupo -> administrador (ou dono) -> bot admin (quando precisa).
+Função Admin_Autorizado(Id, Ctx) [
+    Res = false
+    Grupo_Ok = false
+    Se Ctx.grupo == true [
+        Grupo_Ok = true
+    ]
+    Permite = false
+    Se Ctx.admin == true [
+        Permite = true
+    ]
+    Se Ctx.dono == true [
+        Permite = true
+    ]
+
+    Se Grupo_Ok == false [
+        Responder(Ctx, "❌ Este comando só pode ser usado em grupos!")
+    ]
+    Se Grupo_Ok == true [
+        Se Permite == false [
+            Responder(Ctx, "⛔ Acesso negado! Apenas administradores podem usar este comando.")
+        ]
+    ]
+    Se Grupo_Ok == true [
+        Se Permite == true [
+            Res = true
+        ]
+    ]
+    Se Res == true [
+        Se Pertence(PRECISA_BOT_ADMIN, Id) == true [
+            Se Ctx.botAdmin != true [
+                Responder(Ctx, "⚠️ Eu preciso ser administrador do grupo para executar isso.")
+                Res = false
+            ]
+        ]
+    ]
+    Y = Res
+]
+
+# Alvo do comando: primeira mencao ou primeiro argumento.
+Função Alvo_Padrao(Ctx) [
+    Alvo = null
+    Se Ctx.mencoes != null [
+        Se JSON.Tamanho(Ctx.mencoes) > 0 [
+            Alvo = Ctx.mencoes[0]
+        ]
+    ]
+    Se Alvo == null [
+        Alvo = Ctx.args[0]
+    ]
+    Y = Alvo
+]
+
+# Comandos que precisam de um alvo (ban, kick, promover, rebaixar).
+Função Acao_Alvo(Ctx, Operacao, Verbo, Texto_Falta) [
+    Alvo = Alvo_Padrao(Ctx)
+    Se Alvo == null [
+        Responder(Ctx, Texto_Falta)
+    ] Senao [
+        Acao_Grupo(Ctx, Operacao, Alvo, null)
+        Responder(Ctx, Verbo + " de *" + Alvo + "* enviado ao conector do grupo.")
+    ]
+    Y = true
+]
+
+# Comandos que recebem um texto (setnome, setdesc, hidetag, tagall).
+Função Acao_Texto(Ctx, Operacao, Texto_Falta, Texto_Padrao) [
+    Valor = Juntar_Trecho(Ctx.args, 0, 9999)
+    Se Valor == "" [
+        Se Texto_Padrao == null [
+            Responder(Ctx, Texto_Falta)
+        ] Senao [
+            Valor = Texto_Padrao
+        ]
+    ]
+    Se Valor != "" [
+        Acao_Grupo(Ctx, Operacao, null, Valor)
+    ]
+    Y = true
+]
+
+# Ação sem parametros (fechar, abrir, trancar, linkgrupo...).
+Função Acao_Simples(Ctx, Operacao, Resposta) [
+    Acao_Grupo(Ctx, Operacao, null, null)
+    Responder(Ctx, Resposta)
+    Y = true
+]
+
+Função Rotear_Admin(Id, Ctx) [
+    Ok = Admin_Autorizado(Id, Ctx)
+    Se Ok == true [
+        Se Id == "ban" [
+            Acao_Alvo(Ctx, "ban", "👢 Banimento", "❌ Mencione o usuário que deseja banir!")
+        ]
+        Se Id == "kick" [
+            Acao_Alvo(Ctx, "kick", "👋 Expulsão", "❌ Mencione o usuário para expulsar!")
+        ]
+        Se Id == "promover" [
+            Acao_Alvo(Ctx, "promover", "⭐ Promoção a administrador", "❌ Mencione quem será promovido a admin!")
+        ]
+        Se Id == "rebaixar" [
+            Acao_Alvo(Ctx, "rebaixar", "⬇️ Rebaixamento", "❌ Mencione o administrador a ser rebaixado!")
+        ]
+        Se Id == "fechar" [
+            Acao_Simples(Ctx, "fechar", "🔒 Pedido para fechar o grupo enviado. Apenas administradores poderão enviar mensagens.")
+        ]
+        Se Id == "abrir" [
+            Acao_Simples(Ctx, "abrir", "🔓 Pedido para abrir o grupo enviado. Todos os membros poderão enviar mensagens.")
+        ]
+        Se Id == "trancar" [
+            Acao_Simples(Ctx, "trancar", "🔐 Pedido para trancar os dados do grupo enviado.")
+        ]
+        Se Id == "destrancar" [
+            Acao_Simples(Ctx, "destrancar", "🔓 Pedido para liberar os dados do grupo enviado.")
+        ]
+        Se Id == "setnome" [
+            Acao_Texto(Ctx, "setnome", "❌ Digite o novo nome do grupo.", null)
+        ]
+        Se Id == "setdesc" [
+            Acao_Texto(Ctx, "setdesc", "❌ Digite a nova descrição do grupo.", null)
+        ]
+        Se Id == "linkgrupo" [
+            Acao_Simples(Ctx, "linkgrupo", "🔗 Pedido do link de convite enviado ao conector.")
+        ]
+        Se Id == "revogarlink" [
+            Acao_Simples(Ctx, "revogarlink", "🔄 Pedido para revogar o link de convite enviado.")
+        ]
+        Se Id == "tagall" [
+            Acao_Texto(Ctx, "mencionar_todos", null, "Atenção a todos os membros!")
+        ]
+        Se Id == "admins" [
+            Acao_Simples(Ctx, "mencionar_admins", "🛡️ *CHAMADA DE ADMINISTRADORES*\nNotificação enviada a toda a equipe de gestão.")
+        ]
+        Se Id == "hidetag" [
+            Acao_Texto(Ctx, "hidetag", "❌ Digite a mensagem da transmissão!", null)
+        ]
+        Se Id == "delete" [
+            Responder(Ctx, "🗑️ Apagar mensagem precisa do ID da mensagem citada; ainda não está ligado ao conector.")
+        ]
+        Se Id == "limpar" [
+            Responder(Ctx, Repetir("\n", 40) + "🧹 Chat limpo pela administração do AstraBot!")
+        ]
+        Se Id == "infogrupo" [
+            Acao_Simples(Ctx, "infogrupo", "📊 Os dados do grupo serão enviados pelo conector.")
+        ]
+        Se Pertence(EXTRAS_ADMIN, Id) == true [
+            Responder(Ctx, "⚠️ *" + Id + "* ainda não está ligado ao conector WhatsApp nesta versão do AstraBot NG.")
+        ]
+    ]
+    Y = true
+]
+
+# ----- src/modulos/download.ng -----
+# ------------------------------------------------------------
+# download.ng - equivalente a modules/download/download.lua.
+# Valida o link e pede o download ao conector (a NG nao baixa midia sozinha).
+# O Lua original apenas simulava o download; aqui o pedido e real.
+# ------------------------------------------------------------
+
+Função Cmd_Baixar(Ctx, Plataforma, Padrao, Servico) [
+    Url = Ctx.args[0]
+    Valido = false
+    Se Url != null [
+        Se Regex.Test(Padrao, Url) == true [
+            Valido = true
+        ]
+    ]
+    Se Valido == false [
+        Responder(Ctx, "❌ Por favor, informe um link válido do " + Servico + "!")
+    ]
+    Se Valido == true [
+        Responder(Ctx, "⏳ Pedido de download do *" + Servico + "* enviado ao conector...")
+        Baixar_Midia(Ctx, Plataforma, Url)
+    ]
+    Y = true
+]
+
+Função Rotear_Download(Id, Ctx) [
+    Se Id == "tiktok" [
+        Cmd_Baixar(Ctx, "tiktok", "tiktok.com", "TikTok")
+    ]
+    Se Id == "youtube" [
+        Cmd_Baixar(Ctx, "youtube", "youtu", "YouTube")
+    ]
+    Se Id == "instagram" [
+        Cmd_Baixar(Ctx, "instagram", "instagram.com", "Instagram")
+    ]
+    Se Id == "twitter" [
+        Cmd_Baixar(Ctx, "twitter", "twitter.com", "Twitter/X")
+    ]
+    Se Id == "facebook" [
+        Cmd_Baixar(Ctx, "facebook", "facebook.com", "Facebook")
+    ]
+    Y = true
+]
+
+# ----- src/modulos/ia.ng -----
+# ------------------------------------------------------------
+# ia.ng - equivalente a modules/ai/ai.lua.
+#
+# O Lua original chamava uma API publica (simsimi) que nao existe mais.
+# Aqui a URL da IA vem da variavel de ambiente ASTRA_IA_URL. A NG envia
+#   GET {ASTRA_IA_URL}?texto=<pergunta>
+# e espera a resposta em texto puro no corpo. Sem a variavel, ou se a
+# API falhar, o bot usa as respostas locais de contingencia do Lua.
+# ------------------------------------------------------------
+
+Função Cmd_IA(Ctx) [
+    Pergunta = Juntar_Trecho(Ctx.args, 0, 9999)
+    P = Ctx.prefixo
+    Se Pergunta == "" [
+        Responder(Ctx, "❌ Digite uma pergunta ou texto para a IA! Ex: " + P + "ia o que é a teoria da relatividade?")
+    ] Senao [
+        Responder(Ctx, "🧠 *AstraBot IA:* Pensando...")
+        Enviado = false
+        Url = Env.Get("ASTRA_IA_URL")
+        # URL vazia tambem conta como "nao configurada"
+        Se Url != null [
+            Se Url != "" [
+                Resp = HTTP.Get(Url + "?texto=" + Codificar_Url(Pergunta))
+                Se Resp.Ok == true [
+                    Responder(Ctx, "🤖 *[AstraBot IA]*:\n" + Resp.Body)
+                    Enviado = true
+                ]
+            ]
+        ]
+        Se Enviado == false [
+            Modelo = Aleatorio(3)
+            Texto = "Processamento concluído em modo offline: Recebi sua solicitação sobre '" + Pergunta + "'. Assim que o link com a nuvem for restabelecido, trarei uma resposta aprofundada."
+            Se Modelo == 0 [
+                Texto = "Interessante pergunta! No momento minha conexão com os servidores centrais de IA está instável, mas posso te ajudar com os outros comandos digitando *" + P + "menu*."
+            ]
+            Se Modelo == 1 [
+                Texto = "Estou operando em modo de contingência local devido a uma oscilação na rede de IA. Tente novamente em instantes!"
+            ]
+            Responder(Ctx, "⚠️ *[Aviso de Conexão]* O servidor de IA está inacessível ou não foi configurado (ASTRA_IA_URL).\n\n🤖 *Resposta Local:* " + Texto)
+        ]
+    ]
+    Y = true
+]
+
+Função Rotear_IA(Id, Ctx) [
+    Se Id == "ia" [
+        Cmd_IA(Ctx)
+    ]
+    Y = true
+]
+
+# ----- src/modulos/sistema.ng -----
+# ------------------------------------------------------------
+# sistema.ng - ping/informacoes completas do dispositivo.
+# Le CPU, GPU, RAM, armazenamento, uptime, temperatura e bateria
+# direto do sistema (Android/Termux e Linux) via Process.Run.
+# ------------------------------------------------------------
+
+# Verdadeiro para espaco, tab, CR e quebra de linha.
+Função Espaco_Branco(Ch) [
+    Achou = false
+    Se Ch == " " [
+        Achou = true
+    ]
+    Se Ch == "\n" [
+        Achou = true
+    ]
+    Se Ch == "\t" [
+        Achou = true
+    ]
+    Se Ch == "\r" [
+        Achou = true
+    ]
+    Y = Achou
+]
+
+# Remove espacos/quebras de linha do inicio e do fim do texto.
+Função Aparar_Saida(Txt) [
+    Res = ""
+    Se Txt != null [
+        Tam = Tamanho_Texto(Txt)
+        Ini = 0
+        Procurando = true
+        K = 0
+        Enquanto K < Tam [
+            Se Procurando == true [
+                Se Espaco_Branco(Txt[K]) == true [
+                    Ini = K + 1
+                ] Senao [
+                    Procurando = false
+                ]
+            ]
+            K = K + 1
+        ]
+        FimTxt = Tam
+        Procurando = true
+        K = Tam - 1
+        Enquanto K >= 0 [
+            Se Procurando == true [
+                Se Espaco_Branco(Txt[K]) == true [
+                    FimTxt = K
+                ] Senao [
+                    Procurando = false
+                ]
+            ]
+            K = K - 1
+        ]
+        Se FimTxt > Ini [
+            Res = Subtexto(Txt, Ini, FimTxt - Ini)
+        ]
+    ]
+    Y = Res
+]
+
+# Executa um comando no shell e devolve a saida limpa (sem erros).
+Função Executar(Cmd) [
+    Bruto = Process.Run("(" + Cmd + ") 2>/dev/null")
+    Y = Aparar_Saida(Bruto)
+]
+
+# Devolve o valor quando ele existe; caso contrario, o padrao.
+Função Ou_Padrao(Valor, Padrao) [
+    Res = Padrao
+    Se Valor != null [
+        Se Tamanho_Texto(Valor) > 0 [
+            Res = Valor
+        ]
+    ]
+    Y = Res
+]
+
+Função Cmd_Ping(Ctx) [
+    Inicio = Time.Now()
+
+    # ---------- Sistema / aparelho ----------
+    Modelo = Executar("if command -v getprop >/dev/null 2>&1; then printf '%s %s' $(getprop ro.product.manufacturer) $(getprop ro.product.model); else hostname; fi")
+    Sistema = Executar("if command -v getprop >/dev/null 2>&1; then printf 'Android %s (SDK %s)' $(getprop ro.build.version.release) $(getprop ro.build.version.sdk); else grep '^PRETTY_NAME=' /etc/os-release 2>/dev/null | cut -d= -f2- | tr -d '\"'; fi")
+    Arquitetura = Executar("uname -m")
+    Kernel = Executar("uname -r")
+    Host = Executar("hostname")
+    Ip = Executar("if command -v ifconfig >/dev/null 2>&1; then ifconfig 2>/dev/null | awk '/inet / && $2 !~ /^127/{print $2; exit}'; else hostname -I 2>/dev/null | awk '{print $1}'; fi")
+
+    # ---------- CPU ----------
+    Cpu_Modelo = Executar("grep -m1 -E 'model name|^Hardware' /proc/cpuinfo | cut -d: -f2-")
+    Nucleos = Executar("grep -c ^processor /proc/cpuinfo")
+    Se Nucleos == "" [
+        Nucleos = Executar("nproc")
+    ]
+    Cpu_Freq = Executar("for c in 0 4 7; do f=/sys/devices/system/cpu/cpu$c/cpufreq/scaling_cur_freq; [ -r $f ] && cat $f && break; done | awk '{printf \"%.2f GHz\", $1/1000000}'")
+    Cpu_Max = Executar("for c in 7 4 0; do f=/sys/devices/system/cpu/cpu$c/cpufreq/cpuinfo_max_freq; [ -r $f ] && cat $f && break; done | awk '{printf \"%.2f GHz\", $1/1000000}'")
+    Carga = Executar("uptime | sed 's/.*load average: //'")
+
+    # ---------- GPU ----------
+    Gpu = Executar("if [ -r /sys/class/kgsl/kgsl-3d0/gpu_model ]; then cat /sys/class/kgsl/kgsl-3d0/gpu_model; elif [ -r /sys/kernel/gpu/gpu_model ]; then cat /sys/kernel/gpu/gpu_model; elif [ -r /proc/gpuinfo ]; then head -1 /proc/gpuinfo; elif command -v lspci >/dev/null 2>&1; then lspci 2>/dev/null | grep -i -E 'vga|3d|display' | head -1 | cut -d: -f3; fi")
+    Gpu_Api = Executar("if command -v getprop >/dev/null 2>&1; then getprop ro.hardware.egl; fi")
+    Soc = Executar("if command -v getprop >/dev/null 2>&1; then getprop ro.soc.model; fi")
+    Plataforma = Executar("if command -v getprop >/dev/null 2>&1; then getprop ro.board.platform; fi")
+
+    # ---------- Memoria ----------
+    Memoria = Executar("awk '/^MemTotal:/{t=$2}/^MemAvailable:/{a=$2}/^MemFree:/{f=$2}/^SwapTotal:/{st=$2}/^SwapFree:/{sf=$2}END{if(a==\"\")a=f;printf \"%.2f GB total • %.2f GB em uso • %.2f GB livre • Swap %.2f/%.2f GB\",t/1048576,(t-a)/1048576,a/1048576,(st-sf)/1048576,st/1048576}' /proc/meminfo")
+
+    # ---------- Armazenamento ----------
+    Disco = Executar("df -h . | awk 'NR==2{printf \"%s usados de %s (%s)\", $3, $2, $5}'")
+
+    # ---------- Uptime / temperatura / bateria ----------
+    Uptime_Sis = Executar("uptime -p | sed 's/^up //'")
+    Se Uptime_Sis == "" [
+        Uptime_Sis = Executar("uptime")
+    ]
+    Uptime_Bot = Executar("ps -o etime= -p $PPID")
+    Temp = Executar("for f in /sys/class/thermal/thermal_zone*/temp; do cat $f 2>/dev/null; done | sort -n | tail -1 | awk '{printf \"%.1f\", $1/1000}'")
+
+    Bateria = "N/D"
+    Bateria_Estado = ""
+    Bateria_Saude = ""
+    Bateria_Carga = ""
+    Bruto_Bat = Executar("timeout 3 termux-battery-status")
+    Se Tamanho_Texto(Bruto_Bat) > 20 [
+        Bat = JSON.Parse(Bruto_Bat)
+        Bateria = Num(Bat.percentage) + "%"
+        Bateria_Estado = Bat.status
+        Bateria_Saude = Bat.health
+        Bateria_Carga = Bat.plugged
+    ] Senao [
+        Capacidade = Executar("cat /sys/class/power_supply/BAT0/capacity")
+        Se Capacidade != "" [
+            Bateria = Capacidade + "%"
+            Bateria_Estado = Executar("cat /sys/class/power_supply/BAT0/status")
+            Bateria_Saude = Executar("cat /sys/class/power_supply/BAT0/health")
+        ]
+    ]
+    Se Bateria_Estado == "CHARGING" [
+        Bateria_Estado = "Carregando"
+    ]
+    Se Bateria_Estado == "DISCHARGING" [
+        Bateria_Estado = "Descarregando"
+    ]
+    Se Bateria_Estado == "FULL" [
+        Bateria_Estado = "Cheia"
+    ]
+    Se Bateria_Estado == "NOT_CHARGING" [
+        Bateria_Estado = "Sem carregar"
+    ]
+
+    # ---------- Rede / latencia ----------
+    Ping_Ms = Executar("ping -c 1 -W 1 1.1.1.1 | awk -F'/' '/rtt|round-trip/{print $5}'")
+    Ping_Ms = Ou_Padrao(Ping_Ms, "N/D")
+    Decorrido = (Time.Now() - Inicio) * 1000
+    Latencia = Decorrido - (Decorrido % 1)
+
+    # ---------- Mensagem ----------
+    Texto = "🏓 *Pong!* — " + CFG.nome + "\n\n"
+
+    Texto = Texto + "⏱️ *Latência*\n"
+    Texto = Texto + "• ICMP 1.1.1.1: " + Ping_Ms + " ms\n"
+    Texto = Texto + "• Coleta de dados: " + Num(Latencia) + " ms\n\n"
+
+    Texto = Texto + "📱 *Dispositivo*\n"
+    Texto = Texto + "• Modelo: " + Ou_Padrao(Modelo, "N/D") + "\n"
+    Texto = Texto + "• Sistema: " + Ou_Padrao(Sistema, "N/D") + "\n"
+    Texto = Texto + "• Arquitetura: " + Ou_Padrao(Arquitetura, "N/D") + "\n"
+    Texto = Texto + "• Kernel: " + Ou_Padrao(Kernel, "N/D") + "\n"
+    Texto = Texto + "• Host: " + Ou_Padrao(Host, "N/D") + "\n"
+    Texto = Texto + "• IP local: " + Ou_Padrao(Ip, "N/D") + "\n\n"
+
+    Texto = Texto + "🧠 *CPU*\n"
+    Texto = Texto + "• Modelo: " + Ou_Padrao(Cpu_Modelo, "N/D") + "\n"
+    Texto = Texto + "• Núcleos: " + Ou_Padrao(Nucleos, "N/D") + "\n"
+    Texto = Texto + "• Frequência: " + Ou_Padrao(Cpu_Freq, "N/D")
+    Se Cpu_Max != "" [
+        Texto = Texto + " (máx " + Cpu_Max + ")"
+    ]
+    Texto = Texto + "\n"
+    Texto = Texto + "• Carga (1/5/15min): " + Ou_Padrao(Carga, "N/D") + "\n\n"
+
+    Texto = Texto + "🎮 *GPU*\n"
+    Texto = Texto + "• Modelo: " + Ou_Padrao(Gpu, "N/D") + "\n"
+    Texto = Texto + "• API: " + Ou_Padrao(Gpu_Api, "N/D") + "\n"
+    Texto = Texto + "• Chipset: " + Ou_Padrao(Soc, "N/D") + " / " + Ou_Padrao(Plataforma, "N/D") + "\n\n"
+
+    Texto = Texto + "💾 *Memória RAM*\n"
+    Texto = Texto + "• " + Ou_Padrao(Memoria, "N/D") + "\n"
+    Rss = Sys.Ram()
+    Rss = Rss - (Rss % 0.01)
+    Texto = Texto + "• Processo do bot: " + Num(Rss) + " MB\n\n"
+
+    Texto = Texto + "💽 *Armazenamento*\n"
+    Texto = Texto + "• " + Ou_Padrao(Disco, "N/D") + "\n\n"
+
+    Texto = Texto + "⏳ *Uptime*\n"
+    Texto = Texto + "• Servidor: " + Ou_Padrao(Uptime_Sis, "N/D") + "\n"
+    Texto = Texto + "• Processo do bot: " + Ou_Padrao(Uptime_Bot, "N/D") + "\n\n"
+
+    Texto = Texto + "🌡️ *Temperatura & Bateria*\n"
+    Se Temp != "" [
+        Texto = Texto + "• Temp. máxima: " + Temp + " °C\n"
+    ]
+    Texto = Texto + "• Bateria: " + Bateria
+    Se Bateria_Estado != "" [
+        Texto = Texto + " (" + Bateria_Estado + ")"
+    ]
+    Texto = Texto + "\n"
+    Se Bateria_Saude != "" [
+        Texto = Texto + "• Saúde: " + Bateria_Saude + "\n"
+    ]
+    Se Bateria_Carga != "" [
+        Texto = Texto + "• Fonte: " + Bateria_Carga + "\n"
+    ]
+    Texto = Texto + "\n"
+
+    Texto = Texto + "⚙️ *Software*\n"
+    Texto = Texto + "• Engine: " + Sys.Version + "\n"
+    Texto = Texto + "• Diretório: " + OS.Cwd() + "\n"
+    Texto = Texto + "• Horário do servidor: " + Executar("date '+%d/%m/%Y %H:%M:%S'")
+
+    Responder(Ctx, Texto)
+    Y = true
+]
+
+# O .info/.device/.cpu usa o mesmo relatório completo.
+Função Cmd_Info(Ctx) [
+    Cmd_Ping(Ctx)
+    Y = true
+]
+
+Função Rotear_Sistema(Id, Ctx) [
+    Se Id == "ping" [
+        Cmd_Ping(Ctx)
+    ]
+    Se Id == "info" [
+        Cmd_Info(Ctx)
+    ]
+    Y = true
+]
+
+# ----- src/principal.ng -----
+# ------------------------------------------------------------
+# principal.ng - ponto de entrada do AstraBot NG.
+# ------------------------------------------------------------
+
+Função Processar_Lote() [
+    SAIDA_TXT = ""
+    SAIDA_QTD = 0
+    MENSAGENS = Ler_Entrada()
+    Total = JSON.Tamanho(MENSAGENS)
+    Se Total > 0 [
+        Print "[AstraBot] Mensagens recebidas: " + Num(Total)
+        Loop MSG in MENSAGENS [
+            Despachar(MSG)
+        ]
+    ]
+    Se SAIDA_QTD > 0 [
+        Gravar_Saida()
+        Print "[AstraBot] Respostas enviadas: " + Num(SAIDA_QTD)
+    ]
+    Y = Total
+]
+
+FS.Mkdir("dados")
+Config_Carregar()
+Se FS.Exists(CAMINHO_CONFIG) == false [
+    Config_Salvar()
+]
+Se FS.Exists(CAMINHO_XP) == false [
+    Salvar_Lista(CAMINHO_XP, JSON.Parse("[]"))
+]
+
+Print "=================================================="
+Print "🌌 INICIANDO " + Maiusculo(CFG.nome) + " (VERSÃO NG)"
+Print "📡 Prefixo padrão: " + CFG.prefixo
+Print "=================================================="
+
+MODO = Env.Get("ASTRA_MODO")
+Se MODO == null [
+    MODO = ""
+]
+
+Se MODO == "lote" [
+    Processar_Lote()
+    Se SAIDA_QTD == 0 [
+        Gravar_Saida()
+        Print "[AstraBot] Mensagens na entrada: 0"
+        Print "[AstraBot] Ações gravadas em " + CAMINHO_SAIDA + ": 0"
+    ]
+] Senao [
+    # Padrao: WhatsApp Web nativo em C (@wacore). O conector Lua/luvit so e
+    # usado se ASTRA_MODO=lua for definido explicitamente.
+    Se MODO == "lua" [
+        Print "[WhatsApp] Modo legado (conector Lua/luvit) selecionado."
+        Conexao_Iniciar()
+        Enquanto 1 == 1 [
+            Conexao_Atualizar()
+            Processar_Lote()
+            Time.Sleep(500)
+        ]
+    ] Senao [
+        Nativo_Iniciar()
+        Enquanto 1 == 1 [
+            Nativo_Atualizar()
+            Time.Sleep(50)
+        ]
+    ]
+]

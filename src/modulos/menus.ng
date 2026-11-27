@@ -1,0 +1,237 @@
+# ------------------------------------------------------------
+# menus.ng - Sistema de Menus e Navegação do AstraBot NG
+# Suporta navegação textual completa e botões interativos nativos.
+# ------------------------------------------------------------
+
+Função Nome_Categoria(Cat) [
+    Nome = "📁 " + Maiusculo(Cat)
+    Se Cat == "menus" [
+        Nome = "📋 MENUS & NAVEGAÇÃO"
+    ]
+    Se Cat == "config" [
+        Nome = "⚙️ CONFIGURAÇÕES & PAINEL"
+    ]
+    Se Cat == "fun" [
+        Nome = "🎲 BRINCADEIRAS & DIVERSÃO"
+    ]
+    Se Cat == "admin" [
+        Nome = "🛡️ ADMINISTRAÇÃO & MODERAÇÃO"
+    ]
+    Se Cat == "downloader" [
+        Nome = "📥 DOWNLOADS & MÍDIAS"
+    ]
+    Se Cat == "ia" [
+        Nome = "🧠 INTELIGÊNCIA ARTIFICIAL"
+    ]
+    Se Cat == "sistema" [
+        Nome = "🖥️ SISTEMA & STATUS"
+    ]
+    Y = Nome
+]
+
+# Texto do menu principal (usado em mensagens de texto e como corpo de botões).
+Função Texto_Menu_Principal(P) [
+    Texto = "🌌 *ASTRA BOT — CENTRAL DE NAVEGAÇÃO* 🌌\n\n"
+    Texto = Texto + "Bem-vindo ao AstraBot! Desenvolvido 100% na *NG Language*.\n"
+    Texto = Texto + "Selecione uma categoria abaixo para ver os comandos:\n\n"
+    Texto = Texto + "🎮 *1. Diversão* — 100+ jogos e brincadeiras → `" + P + "menu diversao`\n"
+    Texto = Texto + "🛡️ *2. Administração* — 50+ ferramentas de grupo → `" + P + "menu admin`\n"
+    Texto = Texto + "📥 *3. Downloads* — TikTok, YouTube, Instagram e mais → `" + P + "menu downloads`\n"
+    Texto = Texto + "🧠 *4. Inteligência Artificial* — Chatbot inteligente → `" + P + "menu ia`\n"
+    Texto = Texto + "⚙️ *5. Configurações* — Painel e personalização → `" + P + "menu config`\n"
+    Texto = Texto + "🖥️ *6. Sistema* — Diagnóstico e latência → `" + P + "menu sistema`\n"
+    Texto = Texto + "📜 *7. Menu Antigo* — Catálogo completo em texto → `" + P + "menu antigo`\n\n"
+    Texto = Texto + "💡 _Dica: Digite o comando ou use o botão para navegar._"
+    Y = Texto
+]
+
+Função Botao_Item(Id, Titulo, Comando) [
+    Item = JSON.Parse("{}")
+    Item.id = Id
+    Item.titulo = Titulo
+    Item.comando = Comando
+    Y = JSON.Stringify(Item)
+]
+
+Função Cmd_Menu(Ctx) [
+    Sub = ""
+    Se Ctx.args[0] != null [
+        Sub = Minusculo(Ctx.args[0])
+    ]
+    Se Ctx.comando == "voltar" [
+        Sub = ""
+    ]
+    Chave = Sub
+    Se Sub == "fun" [
+        Chave = "diversao"
+    ]
+    Se Sub == "brincadeiras" [
+        Chave = "diversao"
+    ]
+    Se Sub == "download" [
+        Chave = "downloads"
+    ]
+    Se Sub == "ai" [
+        Chave = "ia"
+    ]
+    P = Ctx.prefixo
+
+    Se Chave == "" [
+        Partes = Botao_Item("ASTRA_MENU_FUN", "🎮 Diversão", P + "menu diversao")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_ADMIN", "🛡️ Administração", P + "menu admin")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_DOWNLOADS", "📥 Downloads", P + "menu downloads")
+        Botoes = JSON.Parse("[" + Partes + "]")
+        Responder_Botoes(Ctx, Texto_Menu_Principal(P), Botoes)
+    ]
+
+    Se Chave == "diversao" [
+        Texto = "╭───「 🎲 MENU BRINCADEIRAS 」───\n"
+        Texto = Texto + "│ Mais de 100 comandos interativos:\n"
+        Texto = Texto + "│ • " + P + "ship <@1> <@2> - Teste de casal\n"
+        Texto = Texto + "│ • " + P + "casar / " + P + "divorcio / " + P + "beijar\n"
+        Texto = Texto + "│ • " + P + "gado / " + P + "gay / " + P + "lindo / " + P + "rico\n"
+        Texto = Texto + "│ • " + P + "dado / " + P + "moeda / " + P + "roleta / " + P + "8ball\n"
+        Texto = Texto + "│ • " + P + "nivel / " + P + "xp / " + P + "treinar / " + P + "patente\n"
+        Texto = Texto + "│ • E mais 90+ brincadeiras e ações de RPG!\n"
+        Texto = Texto + "╰──────────────────────────────\n\n"
+        Texto = Texto + "🔙 Digite *" + P + "voltar* para retornar ao menu."
+        Partes = Botao_Item("ASTRA_MENU_HOME", "🔙 Voltar", P + "menu")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_ADMIN", "🛡️ Administração", P + "menu admin")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_LEGACY", "📜 Menu Completo", P + "menu antigo")
+        Botoes = JSON.Parse("[" + Partes + "]")
+        Responder_Botoes(Ctx, Texto, Botoes)
+    ]
+
+    Se Chave == "admin" [
+        Texto = "╭───「 🛡️ MENU ADMINISTRAÇÃO 」───\n"
+        Texto = Texto + "│ Controle e moderação completa para grupos:\n"
+        Texto = Texto + "│ • " + P + "ban <@user> / " + P + "kick <@user>\n"
+        Texto = Texto + "│ • " + P + "promover <@user> / " + P + "rebaixar <@user>\n"
+        Texto = Texto + "│ • " + P + "fechar / " + P + "abrir - Trancar chat\n"
+        Texto = Texto + "│ • " + P + "tagall / " + P + "admins / " + P + "hidetag <msg>\n"
+        Texto = Texto + "│ • " + P + "linkgrupo / " + P + "revogarlink\n"
+        Texto = Texto + "│ • " + P + "setnome <nome> / " + P + "setdesc <desc>\n"
+        Texto = Texto + "│ • " + P + "delete / " + P + "limpar / " + P + "infogrupo\n"
+        Texto = Texto + "╰──────────────────────────────\n\n"
+        Texto = Texto + "🔙 Digite *" + P + "voltar* para retornar ao menu."
+        Partes = Botao_Item("ASTRA_MENU_HOME", "🔙 Voltar", P + "menu")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_FUN", "🎮 Diversão", P + "menu diversao")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_CONFIG", "⚙️ Configurações", P + "menu config")
+        Botoes = JSON.Parse("[" + Partes + "]")
+        Responder_Botoes(Ctx, Texto, Botoes)
+    ]
+
+    Se Chave == "downloads" [
+        Texto = "╭───「 📥 MENU DOWNLOADS 」───\n"
+        Texto = Texto + "│ Baixe áudios e vídeos da internet:\n"
+        Texto = Texto + "│ • " + P + "tiktok <link> - Vídeos sem marca d'água\n"
+        Texto = Texto + "│ • " + P + "youtube <link> - Músicas e vídeos do YT\n"
+        Texto = Texto + "│ • " + P + "instagram <link> - Reels e posts do IG\n"
+        Texto = Texto + "│ • " + P + "twitter <link> - Mídias do Twitter/X\n"
+        Texto = Texto + "│ • " + P + "facebook <link> - Vídeos do Facebook\n"
+        Texto = Texto + "╰────────────────────────────\n\n"
+        Texto = Texto + "🔙 Digite *" + P + "voltar* para retornar ao menu."
+        Partes = Botao_Item("ASTRA_MENU_HOME", "🔙 Voltar", P + "menu")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_FUN", "🎮 Diversão", P + "menu diversao")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_LEGACY", "📜 Menu Completo", P + "menu antigo")
+        Botoes = JSON.Parse("[" + Partes + "]")
+        Responder_Botoes(Ctx, Texto, Botoes)
+    ]
+
+    Se Chave == "ia" [
+        Texto = "╭───「 🧠 INTELIGÊNCIA ARTIFICIAL 」───\n"
+        Texto = Texto + "│ Converse e tire dúvidas com IA avançada:\n"
+        Texto = Texto + "│ • " + P + "ia <pergunta> - Chatbot inteligente\n"
+        Texto = Texto + "│ • " + P + "gpt <pergunta> - Alias para IA\n"
+        Texto = Texto + "│ • " + P + "gemini <pergunta> - Alias para IA\n"
+        Texto = Texto + "╰────────────────────────────────────\n\n"
+        Texto = Texto + "🔙 Digite *" + P + "voltar* para retornar ao menu."
+        Partes = Botao_Item("ASTRA_MENU_HOME", "🔙 Voltar", P + "menu")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_FUN", "🎮 Diversão", P + "menu diversao")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_LEGACY", "📜 Menu Completo", P + "menu antigo")
+        Botoes = JSON.Parse("[" + Partes + "]")
+        Responder_Botoes(Ctx, Texto, Botoes)
+    ]
+
+    Se Chave == "config" [
+        Texto = "╭───「 ⚙️ PAINEL DE CONFIGURAÇÕES 」───\n"
+        Texto = Texto + "│ Personalize o bot em tempo real:\n"
+        Texto = Texto + "│ • " + P + "painel - Status geral do bot\n"
+        Texto = Texto + "│ • " + P + "setname <nome> - Renomear bot\n"
+        Texto = Texto + "│ • " + P + "setprefix <prefixo> - Alterar prefixo\n"
+        Texto = Texto + "│ • " + P + "toggle <fun|admin|downloader> - Ligar/desligar módulo\n"
+        Texto = Texto + "╰────────────────────────────────────\n\n"
+        Texto = Texto + "🔙 Digite *" + P + "voltar* para retornar ao menu."
+        Partes = Botao_Item("ASTRA_MENU_HOME", "🔙 Voltar", P + "menu")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_FUN", "🎮 Diversão", P + "menu diversao")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_LEGACY", "📜 Menu Completo", P + "menu antigo")
+        Botoes = JSON.Parse("[" + Partes + "]")
+        Responder_Botoes(Ctx, Texto, Botoes)
+    ]
+
+    Se Chave == "sistema" [
+        Texto = "╭───「 🖥️ MENU SISTEMA & STATUS 」───\n"
+        Texto = Texto + "│ Diagnóstico do runtime da NG Engine:\n"
+        Texto = Texto + "│ • " + P + "ping - CPU, GPU, RAM, uptime e status completo\n"
+        Texto = Texto + "│ • " + P + "info - Relatório completo do dispositivo\n"
+        Texto = Texto + "│ • " + P + "painel - Configurações ativas\n"
+        Texto = Texto + "╰───────────────────────────────────\n\n"
+        Texto = Texto + "🔙 Digite *" + P + "voltar* para retornar ao menu."
+        Partes = Botao_Item("ASTRA_MENU_HOME", "🔙 Voltar", P + "menu")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_FUN", "🎮 Diversão", P + "menu diversao")
+        Partes = Partes + "," + Botao_Item("ASTRA_MENU_LEGACY", "📜 Menu Completo", P + "menu antigo")
+        Botoes = JSON.Parse("[" + Partes + "]")
+        Responder_Botoes(Ctx, Texto, Botoes)
+    ]
+
+    Y = true
+]
+
+Função Cmd_Menu_Antigo(Ctx) [
+    P = Ctx.prefixo
+    Texto = "╭───「 ⭐ *" + Maiusculo(CFG.nome) + "* ⭐ 」───\n"
+    Texto = Texto + "│ 👤 *Prefixo:* " + P + "\n"
+    Texto = Texto + "│ ⚙️ *Engine:* NG Language v0.3.0-alpha\n"
+    Texto = Texto + "╰──────────────────────\n\n"
+    Loop Cat in CATEGORIAS [
+        Texto = Texto + "╭───『 " + Nome_Categoria(Cat) + " 』\n"
+        Loop Cmd in REGISTRO [
+            Se Cmd.modulo == Cat [
+                Texto = Texto + "│ • " + P + Cmd.nome + "\n"
+            ]
+        ]
+        Texto = Texto + "╰───────────────\n\n"
+    ]
+    Texto = Texto + "💡 *Dica:* Digite *" + P + "menu* para navegar por categorias com botões."
+    Responder(Ctx, Texto)
+    Y = true
+]
+
+Função Cmd_Botoes(Ctx) [
+    P = Ctx.prefixo
+    Partes = Botao_Item("ASTRA_MENU_FUN", "🎮 Diversão", P + "menu diversao")
+    Partes = Partes + "," + Botao_Item("ASTRA_MENU_ADMIN", "🛡️ Administração", P + "menu admin")
+    Partes = Partes + "," + Botao_Item("ASTRA_MENU_DOWNLOADS", "📥 Downloads", P + "menu downloads")
+    Botoes = JSON.Parse("[" + Partes + "]")
+    Conteudo = "🌌 *ASTRA BOT — CENTRAL DE NAVEGAÇÃO*\nEscolha uma categoria:\n\n"
+    Conteudo = Conteudo + "⚙️ Configurações: *" + P + "menu config*\n"
+    Conteudo = Conteudo + "📜 Menu antigo: *" + P + "menu antigo*"
+    Responder_Botoes(Ctx, Conteudo, Botoes)
+    Y = true
+]
+
+Função Rotear_Menus(Id, Ctx) [
+    Se Id == "menu" [
+        Cmd_Menu(Ctx)
+    ]
+    Se Id == "botoes" [
+        Cmd_Botoes(Ctx)
+    ]
+    Se Id == "voltar" [
+        Cmd_Menu(Ctx)
+    ]
+    Se Id == "menu_antigo" [
+        Cmd_Menu_Antigo(Ctx)
+    ]
+    Y = true
+]

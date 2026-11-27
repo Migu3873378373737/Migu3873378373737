@@ -1,0 +1,42 @@
+# ------------------------------------------------------------
+# download.ng - equivalente a modules/download/download.lua.
+# Valida o link e pede o download ao conector (a NG nao baixa midia sozinha).
+# O Lua original apenas simulava o download; aqui o pedido e real.
+# ------------------------------------------------------------
+
+Função Cmd_Baixar(Ctx, Plataforma, Padrao, Servico) [
+    Url = Ctx.args[0]
+    Valido = false
+    Se Url != null [
+        Se Regex.Test(Padrao, Url) == true [
+            Valido = true
+        ]
+    ]
+    Se Valido == false [
+        Responder(Ctx, "❌ Por favor, informe um link válido do " + Servico + "!")
+    ]
+    Se Valido == true [
+        Responder(Ctx, "⏳ Pedido de download do *" + Servico + "* enviado ao conector...")
+        Baixar_Midia(Ctx, Plataforma, Url)
+    ]
+    Y = true
+]
+
+Função Rotear_Download(Id, Ctx) [
+    Se Id == "tiktok" [
+        Cmd_Baixar(Ctx, "tiktok", "tiktok.com", "TikTok")
+    ]
+    Se Id == "youtube" [
+        Cmd_Baixar(Ctx, "youtube", "youtu", "YouTube")
+    ]
+    Se Id == "instagram" [
+        Cmd_Baixar(Ctx, "instagram", "instagram.com", "Instagram")
+    ]
+    Se Id == "twitter" [
+        Cmd_Baixar(Ctx, "twitter", "twitter.com", "Twitter/X")
+    ]
+    Se Id == "facebook" [
+        Cmd_Baixar(Ctx, "facebook", "facebook.com", "Facebook")
+    ]
+    Y = true
+]

@@ -1,0 +1,75 @@
+# ------------------------------------------------------------
+# configuracao.ng - equivalente a config.lua + painel de estado.
+# O estado fica em dados/config.json (persistente entre execucoes).
+# ------------------------------------------------------------
+
+Função Config_Carregar() [
+    Se FS.Exists(CAMINHO_CONFIG) == true [
+        Texto = FS.ReadFile(CAMINHO_CONFIG)
+        Se Texto != null [
+            Lido = JSON.Parse(Texto)
+            Se Lido != null [
+                CFG = Lido
+            ]
+        ]
+    ]
+    Y = CFG
+]
+
+Função Config_Salvar() [
+    FS.WriteFile(CAMINHO_CONFIG, JSON.Stringify(CFG))
+    Y = true
+]
+
+# Chaves de funcionalidade: fun, admin, downloader (mesmos nomes do Lua).
+# Modulos fora dessa lista (menus, ia, sistema...) nunca sao desligados.
+Função Modulo_Ativo(Chave) [
+    Ativo = true
+    Se Chave == "fun" [
+        Ativo = CFG.funcionalidades.fun
+    ]
+    Se Chave == "admin" [
+        Ativo = CFG.funcionalidades.admin
+    ]
+    Se Chave == "downloader" [
+        Ativo = CFG.funcionalidades.downloader
+    ]
+    Y = Ativo == true
+]
+
+# Liga/desliga uma funcionalidade. Devolve o novo estado ou null se a chave for invalida.
+Função Alternar_Modulo(Chave) [
+    Achou = false
+    Atual = false
+    Se Chave == "fun" [
+        Achou = true
+        Atual = CFG.funcionalidades.fun
+    ]
+    Se Chave == "admin" [
+        Achou = true
+        Atual = CFG.funcionalidades.admin
+    ]
+    Se Chave == "downloader" [
+        Achou = true
+        Atual = CFG.funcionalidades.downloader
+    ]
+    Resultado = null
+    Se Achou == true [
+        Novo = true
+        Se Atual == true [
+            Novo = false
+        ]
+        Se Chave == "fun" [
+            CFG.funcionalidades.fun = Novo
+        ]
+        Se Chave == "admin" [
+            CFG.funcionalidades.admin = Novo
+        ]
+        Se Chave == "downloader" [
+            CFG.funcionalidades.downloader = Novo
+        ]
+        Resultado = Novo
+        Config_Salvar()
+    ]
+    Y = Resultado
+]

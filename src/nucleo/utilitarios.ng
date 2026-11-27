@@ -1,0 +1,222 @@
+# ------------------------------------------------------------
+# utilitarios.ng - funcoes de texto, lista e numero.
+# A NG nao tem funcoes de string: usamos indice por byte (Texto[i]).
+# Isso funciona para UTF-8 porque o byte 0x20 (espaco) nunca aparece
+# dentro de um caractere multibyte.
+# ------------------------------------------------------------
+
+Função Tamanho_Texto(Txt) [
+    Qtd = 0
+    Se Txt != null [
+        Enquanto Txt[Qtd] != null [
+            Qtd = Qtd + 1
+        ]
+    ]
+    Y = Qtd
+]
+
+Função Subtexto(Txt, Inicio, Qtd) [
+    Res = ""
+    K = 0
+    Enquanto K < Qtd [
+        Ch = Txt[Inicio + K]
+        Se Ch != null [
+            Res = Res + Ch
+        ]
+        K = K + 1
+    ]
+    Y = Res
+]
+
+# Troca cada caractere de 'De' pelo correspondente em 'Para'.
+Função Trocar_Caixa(Txt, De, Para) [
+    Res = ""
+    Se Txt != null [
+        K = 0
+        Enquanto Txt[K] != null [
+            Ch = Txt[K]
+            Troca = Ch
+            I = 0
+            Enquanto De[I] != null [
+                Se De[I] == Ch [
+                    Troca = Para[I]
+                ]
+                I = I + 1
+            ]
+            Res = Res + Troca
+            K = K + 1
+        ]
+    ]
+    Y = Res
+]
+
+Função Minusculo(Txt) [
+    Y = Trocar_Caixa(Txt, MAIUSCULAS, MINUSCULAS)
+]
+
+Função Maiusculo(Txt) [
+    Y = Trocar_Caixa(Txt, MINUSCULAS, MAIUSCULAS)
+]
+
+Função Eh_Espaco(Ch) [
+    Achou = false
+    Se Ch == " " [
+        Achou = true
+    ]
+    Se Ch == "\n" [
+        Achou = true
+    ]
+    Se Ch == "\t" [
+        Achou = true
+    ]
+    Y = Achou
+]
+
+# Separador de itens em JSON: "" para o primeiro, "," para os demais.
+Função Virgula(Qtd) [
+    Se Qtd == 0 [
+        Y = ""
+    ] Senao [
+        Y = ","
+    ]
+]
+
+# Quebra um texto em palavras separadas por espaco.
+# Devolve um array NG (tabela) com as palavras.
+Função Dividir_Palavras(Txt) [
+    Partes = ""
+    Atual = ""
+    Qtd = 0
+    Se Txt != null [
+        K = 0
+        Enquanto Txt[K] != null [
+            Ch = Txt[K]
+            Sep = Eh_Espaco(Ch)
+            Se Sep == true [
+                Se Atual != "" [
+                    Partes = Partes + Virgula(Qtd) + JSON.Stringify(Atual)
+                    Qtd = Qtd + 1
+                    Atual = ""
+                ]
+            ] Senao [
+                Atual = Atual + Ch
+            ]
+            K = K + 1
+        ]
+    ]
+    Se Atual != "" [
+        Partes = Partes + Virgula(Qtd) + JSON.Stringify(Atual)
+        Qtd = Qtd + 1
+    ]
+    Y = JSON.Parse("[" + Partes + "]")
+]
+
+# Devolve um novo array com os itens a partir do indice 'Inicio'.
+Função Fatiar_Lista(Lista, Inicio) [
+    Partes = ""
+    Qtd = 0
+    I = 0
+    Loop Item in Lista [
+        Se I >= Inicio [
+            Partes = Partes + Virgula(Qtd) + JSON.Stringify(Item)
+            Qtd = Qtd + 1
+        ]
+        I = I + 1
+    ]
+    Y = JSON.Parse("[" + Partes + "]")
+]
+
+# Junta os itens de 'Inicio' ate 'Ate' (inclusive) separados por espaco.
+Função Juntar_Trecho(Lista, Inicio, Ate) [
+    Res = ""
+    I = 0
+    Se Lista != null [
+        Loop Item in Lista [
+            Se I >= Inicio [
+                Se I <= Ate [
+                    Se Res == "" [
+                        Res = Item
+                    ] Senao [
+                        Res = Res + " " + Item
+                    ]
+                ]
+            ]
+            I = I + 1
+        ]
+    ]
+    Y = Res
+]
+
+# Verdadeiro se o valor existe dentro da lista.
+Função Pertence(Lista, Item) [
+    Achou = false
+    Se Lista != null [
+        Loop El in Lista [
+            Se El == Item [
+                Achou = true
+            ]
+        ]
+    ]
+    Y = Achou
+]
+
+# Numero inteiro aleatorio entre 0 e Limite - 1.
+# A NG nao tem gerador aleatorio: usamos o relogio monotonico (ns).
+Função Aleatorio(Limite) [
+    Bruto = (Time.Now() * 1000003) % Limite
+    Y = Bruto - (Bruto % 1)
+]
+
+# Inteiro aleatorio entre Min e Max (inclusive).
+Função Faixa(Min, Max) [
+    Y = Min + Aleatorio(Max - Min + 1)
+]
+
+Função Repetir(Txt, Qtd) [
+    Res = ""
+    K = 0
+    Enquanto K < Qtd [
+        Res = Res + Txt
+        K = K + 1
+    ]
+    Y = Res
+]
+
+# Barra de 10 blocos para um valor 'Atual' de 'Total'.
+Função Barra(Atual, Total) [
+    Nivel = Atual / Total * 10 + 0.5
+    Se Nivel > 10 [
+        Nivel = 10
+    ]
+    Cheios = Nivel - (Nivel % 1)
+    Y = Repetir("█", Cheios) + Repetir("░", 10 - Cheios)
+]
+
+# Numero como texto (JSON.Stringify de numero devolve so os digitos).
+Função Num(Valor) [
+    Y = JSON.Stringify(Valor)
+]
+
+# Codificacao de URL (percent-encoding) de TODOS os bytes, incluindo UTF-8.
+# Usa o Hex.Encode nativo: cada par de digitos hexa vira "%XX".
+Função Codificar_Url(Txt) [
+    Res = ""
+    Se Txt != null [
+        Hexa = Hex.Encode(Txt)
+        K = 0
+        Enquanto Hexa[K] != null [
+            Par = Hexa[K] + Hexa[K + 1]
+            Res = Res + "%" + Par
+            K = K + 2
+        ]
+    ]
+    Y = Res
+]
+
+Função Estado_Texto(Valor) [
+    Se Valor == true [
+        Y = "✅ Ativado"
+    ] Senao [
+        Y = "❌ Desativado"
+    ]
+]

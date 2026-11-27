@@ -1,0 +1,215 @@
+# ------------------------------------------------------------
+# native_whatsapp.ng - WhatsApp Business via biblioteca NATIVA da NG (@http).
+# Remove a dependencia do luvit: o bot de WhatsApp Business roda com o
+# HTTP nativo (Servidor + Post) da linguagem NG.
+# ------------------------------------------------------------
+
+PORTA_WB = 8080
+TOKEN_WB = ""
+NUMERO_ID_WB = ""
+VERIFY_TOKEN_WB = ""
+NUMERO_DESTINO_WB = ""
+
+Função WhatsAppNegocio_Configurar() [
+    PORTA_WB = 8080
+    TOKEN_WB = ""
+    NUMERO_ID_WB = ""
+    VERIFY_TOKEN_WB = ""
+    NUMERO_DESTINO_WB = ""
+    Se FS.Exists("dados/whatsapp_business.json") == true [
+        T = FS.ReadFile("dados/whatsapp_business.json")
+        Se T != null [
+            C = JSON.Parse(T)
+            Se C != null [
+                Se C.token != null [
+                    TOKEN_WB = C.token
+                ]
+                Se C.phone_number_id != null [
+                    NUMERO_ID_WB = C.phone_number_id
+                ]
+                Se C.verify_token != null [
+                    VERIFY_TOKEN_WB = C.verify_token
+                ]
+                Se C.numero_destino != null [
+                    NUMERO_DESTINO_WB = C.numero_destino
+                ]
+            ]
+        ]
+    ]
+    Se FS.Exists("dados/bot_whatsapp.json") == true [
+        T = FS.ReadFile("dados/bot_whatsapp.json")
+        Se T != null [
+            C = JSON.Parse(T)
+            Se C != null [
+                Se C.porta != null [
+                    PORTA_WB = C.porta
+                ]
+                Se C.token != null [
+                    TOKEN_WB = C.token
+                ]
+                Se C.numero_id != null [
+                    NUMERO_ID_WB = C.numero_id
+                ]
+                Se C.verify_token != null [
+                    VERIFY_TOKEN_WB = C.verify_token
+                ]
+                Se C.numero_destino != null [
+                    NUMERO_DESTINO_WB = C.numero_destino
+                ]
+            ]
+        ]
+    ]
+    Y = true
+]
+
+Função WB_Separar(Txt, Sep) [
+    ItensTxt = ""
+    Qtd = 0
+    Atual = ""
+    K = 0
+    Enquanto Txt[K] != null [
+        Se Txt[K] == Sep [
+            ItensTxt = ItensTxt + Virgula(Qtd) + JSON.Stringify(Atual)
+            Qtd = Qtd + 1
+            Atual = ""
+        ] Senao [
+            Atual = Atual + Txt[K]
+        ]
+        K = K + 1
+    ]
+    ItensTxt = ItensTxt + Virgula(Qtd) + JSON.Stringify(Atual)
+    Y = JSON.Parse("[" + ItensTxt + "]")
+]
+
+Função WB_ValoresDaQuery(Url, Nome) [
+    Par = WB_Separar(Url, "&")
+    Qtd = JSON.Tamanho(Par)
+    I = 0
+    Res = ""
+    Achou = false
+    Enquanto I < Qtd [
+        Campo = Par[I]
+        Chave = ""
+        ValorTmp = ""
+        K2 = 0
+        EncontrouEq = false
+        Enquanto Campo[K2] != null [
+            Se Campo[K2] == "=" [
+                EncontrouEq = true
+            ] Senao [
+                Se EncontrouEq == false [
+                    Chave = Chave + Campo[K2]
+                ] Senao [
+                    ValorTmp = ValorTmp + Campo[K2]
+                ]
+            ]
+            K2 = K2 + 1
+        ]
+        Se Chave == Nome [
+            Res = ValorTmp
+            Achou = true
+        ]
+        I = I + 1
+    ]
+    Se Achou == true [
+        Y = Res
+    ] Senao [
+        Y = ""
+    ]
+]
+
+Função EnviarResposta(Para, Texto) [
+    URL = "https://graph.facebook.com/v19.0/" + NUMERO_ID_WB + "/messages"
+    Acao = JSON.Parse("{}")
+    Acao.messaging_product = "whatsapp"
+    Acao.recipient_type = "individual"
+    Acao.to = Para
+    Acao.type = "text"
+    Acao.text = JSON.Parse("{}")
+    Acao.text.body = Texto
+    Corpo = JSON.Stringify(Acao)
+    Resposta = HTTP.Post(URL, Corpo)
+    Print "[WhatsApp-Nativo] Resposta enviada. Status=" + Resposta.Status + " Ok=" + Resposta.Ok
+    Y = true
+]
+
+Função WhatsAppNegocio_Receber(Req, Res) [
+    Print "[WhatsApp-Nativo] POST /webhook recebido. Body=" + Req.Body
+    Dados = JSON.Parse(Req.Body)
+    Se Dados != null [
+        Mensagem = ""
+        Remetente = ""
+        Conteudo = ""
+        Se Dados.entry != null [
+            Mudar = Dados.entry
+            Se JSON.Tamanho(Mudar) > 0 [
+                Mudar2 = Mudar[0]
+                Se Mudar2 != null [
+                    Se Mudar2.changes != null [
+                        Mudar3 = Mudar2.changes
+                        Se JSON.Tamanho(Mudar3) > 0 [
+                            Mudar4 = Mudar3[0]
+                            Se Mudar4 != null [
+                                Se Mudar4.value != null [
+                                    Mudar5 = Mudar4.value
+                                    Se Mudar5.messages != null [
+                                        Mudar6 = Mudar5.messages
+                                        Se JSON.Tamanho(Mudar6) > 0 [
+                                            Mudar7 = Mudar6[0]
+                                            Se Mudar7 != null [
+                                                Remetente = Mudar7.from
+                                                Conteudo = ""
+                                                Se Mudar7.text != null [
+                                                    Conteudo = Mudar7.text.body
+                                                ]
+                                                Mensagem = Remetente + ": " + Conteudo
+                                                Print "[WhatsApp-Nativo] Mensagem recebida. " + Mensagem
+                                                EnviarResposta(Remetente, Conteudo)
+                                            ]
+                                        ]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ]
+    Y = true
+]
+
+Função WhatsAppNegocio_Verificar(Req, Res) [
+    Se Req.Method == "GET" [
+        Valor = WB_ValoresDaQuery(Req.Query, "hub.verify_token")
+        Se Valor == VERIFY_TOKEN_WB [
+            Desafio = WB_ValoresDaQuery(Req.Query, "hub.challenge")
+            Res.StatusCode = 200
+            Res.Body = Desafio
+            Y = true
+        ] Senao [
+            Res.StatusCode = 401
+            Res.Body = "negado"
+            Y = true
+        ]
+    ]
+    Se Req.Method == "POST" [
+        WhatsAppNegocio_Receber(Req, Res)
+    ]
+    Y = true
+]
+
+Função WhatsAppNegocio_Iniciar() [
+    WhatsAppNegocio_Configurar()
+    Servidor = HTTP.Servidor()
+    Servidor.Get("/webhook", WhatsAppNegocio_Verificar)
+    Servidor.Post("/webhook", WhatsAppNegocio_Verificar)
+    Print "[WhatsApp-Nativo] Bot WhatsApp Business nativo rodando. Webhook: /webhook (porta " + PortaTexto() + ")"
+    Servidor.Listen(PORTA_WB)
+    Y = true
+]
+
+Função PortaTexto() [
+    ValorPorta = PORTA_WB
+    Y = ValorPorta
+]

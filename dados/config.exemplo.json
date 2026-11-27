@@ -1,0 +1,12 @@
+{
+  "nome": "AstraBot",
+  "prefixo": ".",
+  "dono": "5511999999999",
+  "funcionalidades": {
+    "fun": true,
+    "admin": true,
+    "downloader": true,
+    "ia": true,
+    "sistema": true
+  }
+}

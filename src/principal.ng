@@ -1,0 +1,67 @@
+# ------------------------------------------------------------
+# principal.ng - ponto de entrada do AstraBot NG.
+# ------------------------------------------------------------
+
+Função Processar_Lote() [
+    SAIDA_TXT = ""
+    SAIDA_QTD = 0
+    MENSAGENS = Ler_Entrada()
+    Total = JSON.Tamanho(MENSAGENS)
+    Se Total > 0 [
+        Print "[AstraBot] Mensagens recebidas: " + Num(Total)
+        Loop MSG in MENSAGENS [
+            Despachar(MSG)
+        ]
+    ]
+    Se SAIDA_QTD > 0 [
+        Gravar_Saida()
+        Print "[AstraBot] Respostas enviadas: " + Num(SAIDA_QTD)
+    ]
+    Y = Total
+]
+
+FS.Mkdir("dados")
+Config_Carregar()
+Se FS.Exists(CAMINHO_CONFIG) == false [
+    Config_Salvar()
+]
+Se FS.Exists(CAMINHO_XP) == false [
+    Salvar_Lista(CAMINHO_XP, JSON.Parse("[]"))
+]
+
+Print "=================================================="
+Print "🌌 INICIANDO " + Maiusculo(CFG.nome) + " (VERSÃO NG)"
+Print "📡 Prefixo padrão: " + CFG.prefixo
+Print "=================================================="
+
+MODO = Env.Get("ASTRA_MODO")
+Se MODO == null [
+    MODO = ""
+]
+
+Se MODO == "lote" [
+    Processar_Lote()
+    Se SAIDA_QTD == 0 [
+        Gravar_Saida()
+        Print "[AstraBot] Mensagens na entrada: 0"
+        Print "[AstraBot] Ações gravadas em " + CAMINHO_SAIDA + ": 0"
+    ]
+] Senao [
+    # Padrao: WhatsApp Web nativo em C (@wacore). O conector Lua/luvit so e
+    # usado se ASTRA_MODO=lua for definido explicitamente.
+    Se MODO == "lua" [
+        Print "[WhatsApp] Modo legado (conector Lua/luvit) selecionado."
+        Conexao_Iniciar()
+        Enquanto 1 == 1 [
+            Conexao_Atualizar()
+            Processar_Lote()
+            Time.Sleep(500)
+        ]
+    ] Senao [
+        Nativo_Iniciar()
+        Enquanto 1 == 1 [
+            Nativo_Atualizar()
+            Time.Sleep(50)
+        ]
+    ]
+]

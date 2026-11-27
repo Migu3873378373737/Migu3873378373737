@@ -1,0 +1,152 @@
+# ------------------------------------------------------------
+# despachante.ng - equivalente ao astrabot.process_message do main.lua.
+# Fluxo: prefixo -> palavras -> nome do comando -> registro -> modulo -> comando.
+# ------------------------------------------------------------
+
+Função Achar_Comando(Nome) [
+    Achado = null
+    Loop Cmd in REGISTRO [
+        Se Cmd.nome == Nome [
+            Achado = Cmd
+        ]
+        Loop Al in Cmd.aliases [
+            Se Al == Nome [
+                Achado = Cmd
+            ]
+        ]
+    ]
+    Y = Achado
+]
+
+Função Rotear(Modulo, Id, Ctx) [
+    Se Modulo == "menus" [
+        Rotear_Menus(Id, Ctx)
+    ]
+    Se Modulo == "config" [
+        Rotear_Painel(Id, Ctx)
+    ]
+    Se Modulo == "fun" [
+        Rotear_Diversao(Id, Ctx)
+    ]
+    Se Modulo == "admin" [
+        Rotear_Admin(Id, Ctx)
+    ]
+    Se Modulo == "downloader" [
+        Rotear_Download(Id, Ctx)
+    ]
+    Se Modulo == "ia" [
+        Rotear_IA(Id, Ctx)
+    ]
+    Se Modulo == "sistema" [
+        Rotear_Sistema(Id, Ctx)
+    ]
+    Y = true
+]
+
+# Palavras ja separadas (Palavras[0] = comando). Trata o caso "menu antigo".
+Função Processar_Comando(Msg, Palavras) [
+    Nome = Minusculo(Palavras[0])
+    Args = Fatiar_Lista(Palavras, 1)
+    Se Nome == "menu" [
+        Se Args[0] == "antigo" [
+            Nome = "menu antigo"
+            Args = Fatiar_Lista(Args, 1)
+        ]
+    ]
+    Entrada = Achar_Comando(Nome)
+    Se Entrada != null [
+        Ctx = Criar_Contexto(Msg)
+        Ctx.prefixo = CFG.prefixo
+        Ctx.comando = Nome
+        Ctx.args = Args
+        Se Modulo_Ativo(Entrada.modulo) == true [
+            Rotear(Entrada.modulo, Entrada.id, Ctx)
+        ]
+    ]
+    Y = true
+]
+
+# IDs internos dos botoes/menus. Chegam como texto exato (um botao nativo
+# respondido, ou o usuario digitando o ID). Viram o comando de texto
+# equivalente e passam pelo MESMO Processar_Comando, sem sistema paralelo.
+Função Id_Para_Comando(Texto) [
+    Y = null
+    Se Texto == "ASTRA_MENU_HOME" [
+        Y = "menu"
+    ]
+    Se Texto == "ASTRA_MENU_FUN" [
+        Y = "menu diversao"
+    ]
+    Se Texto == "ASTRA_MENU_ADMIN" [
+        Y = "menu admin"
+    ]
+    Se Texto == "ASTRA_MENU_DOWNLOADS" [
+        Y = "menu downloads"
+    ]
+    Se Texto == "ASTRA_MENU_CONFIG" [
+        Y = "menu config"
+    ]
+    Se Texto == "ASTRA_MENU_LEGACY" [
+        Y = "menu antigo"
+    ]
+    Se Texto == "ASTRA_MENU_IA" [
+        Y = "menu ia"
+    ]
+    Se Texto == "ASTRA_MENU_SISTEMA" [
+        Y = "menu sistema"
+    ]
+    Se Texto == "🎮 Diversão" [
+        Y = "menu diversao"
+    ]
+    Se Texto == "🛡️ Administração" [
+        Y = "menu admin"
+    ]
+    Se Texto == "📥 Downloads" [
+        Y = "menu downloads"
+    ]
+    Se Texto == "🔙 Voltar" [
+        Y = "menu"
+    ]
+]
+
+# Aceita o prefixo configurado e tambem os prefixos usados pelo port
+# original (/sdcard/bot usa "!"). Assim o bot responde tanto a ".menu"
+# quanto a "!menu" / "/menu", sem depender de quem manda a mensagem.
+Função Corpo_Comando(Texto, Prefixo) [
+    Tam = Tamanho_Texto(Prefixo)
+    Res = null
+    Se Tam > 0 [
+        Inicio = Subtexto(Texto, 0, Tam)
+        Se Inicio == Prefixo [
+            Res = Subtexto(Texto, Tam, Tamanho_Texto(Texto) - Tam)
+        ]
+    ]
+    # Y deve ser atribuido por ultimo: chamadas de funcao sobrescrevem
+    # o registro de retorno da NG.
+    Y = Res
+]
+
+Função Despachar(Msg) [
+    Texto = Msg.texto
+    Se Texto != null [
+        Comando_Id = Id_Para_Comando(Texto)
+        Se Comando_Id != null [
+            Processar_Comando(Msg, Dividir_Palavras(Comando_Id))
+        ] Senao [
+            Corpo = Corpo_Comando(Texto, CFG.prefixo)
+            Se Corpo == null [
+                Corpo = Corpo_Comando(Texto, "!")
+            ]
+            Se Corpo == null [
+                Corpo = Corpo_Comando(Texto, "/")
+            ]
+            Se Corpo != null [
+                Palavras = Dividir_Palavras(Corpo)
+                Se JSON.Tamanho(Palavras) > 0 [
+                    Processar_Comando(Msg, Palavras)
+                ]
+            ]
+        ]
+    ]
+    Y = true
+]

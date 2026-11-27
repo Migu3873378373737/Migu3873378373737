@@ -1,0 +1,101 @@
+# ------------------------------------------------------------
+# registro.ng - tabela de comandos (equivalente ao loader.lua).
+# Cada entrada: nome, aliases, modulo (chave de funcionalidade) e id
+# (qual comando interno executar). 'modulo' igual a "fun", "admin" ou
+# "downloader" faz o comando respeitar o liga/desliga do painel.
+# ------------------------------------------------------------
+
+REGISTRO = JSON.Parse('[
+{"nome":"menu","aliases":["ajuda","help"],"modulo":"menus","id":"menu"},
+{"nome":"voltar","aliases":["back"],"modulo":"menus","id":"voltar"},
+{"nome":"menu antigo","aliases":["menuantigo","menu_antigo","helptext"],"modulo":"menus","id":"menu_antigo"},
+{"nome":"botoes","aliases":["botao","button"],"modulo":"menus","id":"botoes"},
+{"nome":"painel","aliases":["settings","config"],"modulo":"config","id":"painel"},
+{"nome":"setname","aliases":[],"modulo":"config","id":"setname"},
+{"nome":"setprefix","aliases":[],"modulo":"config","id":"setprefix"},
+{"nome":"toggle","aliases":[],"modulo":"config","id":"toggle"},
+{"nome":"ship","aliases":["casal","shippar"],"modulo":"fun","id":"ship"},
+{"nome":"nivel","aliases":["xp","rank","patente","treinar"],"modulo":"fun","id":"nivel"},
+{"nome":"casar","aliases":[],"modulo":"fun","id":"casar"},
+{"nome":"divorcio","aliases":[],"modulo":"fun","id":"divorcio"},
+{"nome":"beijar","aliases":[],"modulo":"fun","id":"beijar"},
+{"nome":"abracar","aliases":[],"modulo":"fun","id":"abracar"},
+{"nome":"tapa","aliases":[],"modulo":"fun","id":"tapa"},
+{"nome":"gado","aliases":[],"modulo":"fun","id":"gado"},
+{"nome":"gay","aliases":[],"modulo":"fun","id":"gay"},
+{"nome":"lindo","aliases":[],"modulo":"fun","id":"lindo"},
+{"nome":"feio","aliases":[],"modulo":"fun","id":"feio"},
+{"nome":"rico","aliases":[],"modulo":"fun","id":"rico"},
+{"nome":"dado","aliases":[],"modulo":"fun","id":"dado"},
+{"nome":"moeda","aliases":[],"modulo":"fun","id":"moeda"},
+{"nome":"roleta","aliases":[],"modulo":"fun","id":"roleta"},
+{"nome":"8ball","aliases":[],"modulo":"fun","id":"8ball"},
+{"nome":"ban","aliases":["banir"],"modulo":"admin","id":"ban"},
+{"nome":"kick","aliases":["expulsar"],"modulo":"admin","id":"kick"},
+{"nome":"promover","aliases":["promote"],"modulo":"admin","id":"promover"},
+{"nome":"rebaixar","aliases":["demote"],"modulo":"admin","id":"rebaixar"},
+{"nome":"fechar","aliases":["close"],"modulo":"admin","id":"fechar"},
+{"nome":"abrir","aliases":["open"],"modulo":"admin","id":"abrir"},
+{"nome":"trancar","aliases":[],"modulo":"admin","id":"trancar"},
+{"nome":"destrancar","aliases":[],"modulo":"admin","id":"destrancar"},
+{"nome":"setnome","aliases":[],"modulo":"admin","id":"setnome"},
+{"nome":"setdesc","aliases":[],"modulo":"admin","id":"setdesc"},
+{"nome":"linkgrupo","aliases":["link"],"modulo":"admin","id":"linkgrupo"},
+{"nome":"revogarlink","aliases":["resetlink"],"modulo":"admin","id":"revogarlink"},
+{"nome":"tagall","aliases":["marcartodos","todos"],"modulo":"admin","id":"tagall"},
+{"nome":"admins","aliases":["marcaradmins"],"modulo":"admin","id":"admins"},
+{"nome":"hidetag","aliases":[],"modulo":"admin","id":"hidetag"},
+{"nome":"delete","aliases":["del","apagar"],"modulo":"admin","id":"delete"},
+{"nome":"limpar","aliases":["clear"],"modulo":"admin","id":"limpar"},
+{"nome":"infogrupo","aliases":[],"modulo":"admin","id":"infogrupo"},
+{"nome":"tiktok","aliases":["tt","tiktokdl"],"modulo":"downloader","id":"tiktok"},
+{"nome":"youtube","aliases":["yt","ytmp4"],"modulo":"downloader","id":"youtube"},
+{"nome":"instagram","aliases":["ig","reels"],"modulo":"downloader","id":"instagram"},
+{"nome":"twitter","aliases":["x","ttvideo"],"modulo":"downloader","id":"twitter"},
+{"nome":"facebook","aliases":["fb","fbvideo"],"modulo":"downloader","id":"facebook"},
+{"nome":"ia","aliases":["gpt","gemini","ai","bot"],"modulo":"ia","id":"ia"},
+{"nome":"ping","aliases":["p","status","deviceinfo","sysinfo","hardware","specs"],"modulo":"sistema","id":"ping"},
+{"nome":"info","aliases":["device","cpu","sistema","servidor"],"modulo":"sistema","id":"info"}
+]')
+
+# Acrescenta ao REGISTRO uma entrada por nome da lista (extras de diversao/admin).
+# Assim os extras aparecem no despachante e no menu antigo sem repetir dados.
+Função Registrar_Extras(Lista, Nomes, Modulo) [
+    Partes = ""
+    Qtd = 0
+    Loop Reg in Lista [
+        Partes = Partes + Virgula(Qtd) + JSON.Stringify(Reg)
+        Qtd = Qtd + 1
+    ]
+    Loop Nome in Nomes [
+        Novo = JSON.Parse("{}")
+        Novo.nome = Nome
+        Novo.aliases = JSON.Parse("[]")
+        Novo.modulo = Modulo
+        Novo.id = Nome
+        Partes = Partes + Virgula(Qtd) + JSON.Stringify(Novo)
+        Qtd = Qtd + 1
+    ]
+    Y = JSON.Parse("[" + Partes + "]")
+]
+
+# Brincadeiras extras: respondem com a mesma mensagem generica do Lua.
+EXTRAS_FUN = JSON.Parse('["fofoca","segredo","cantada","piada","charada","conselho","elogio","xingamento","signo","futuro","sorte","azar","meme","frase","desafio","verdade","consequencia","doxx","hackear","curar","abencoar","amaldiçoar","roubar","prender","soltar","beber","fumar","dancar","cantar","chorar","rir","dormir","acordar","sonhar","viajar","trabalhar","estudar","fugir","esconder","lutar","aplaudir","vaiar","duelo","batalha","apostar","mega-sena","loteria","pescar","cacar","cozinhar","comer","fome","sede","medo","coragem","paz","guerra","festa","balada","churrasco","pizza","hamburguer","cafe","cerveja","agua","doce","treino","academia","corrida","maratona","banho","cheiroso","fedido","fantasma","alien","zumbi","vampiro","lobisomem","mago","guerreiro","ninja","pirata","robo","heroi","vilao","clonado","ilusao","hipnose","teletransporte","voar","invisivel","superforca","velocidade","congelar","queimar","explodir","reviver"]')
+
+# Comandos de moderacao que ainda nao estao ligados ao conector.
+EXTRAS_ADMIN = JSON.Parse('["mute","unmute","warn","unwarn","warnlist","resetwarns","slowmode","antitoxic","antilink","antifake","antispam","autoreply","bemvindo","adeus","setwelcome","setleave","filter","unfilter","blacklist","whitelist","autosticker","blockcmd","unblockcmd","silenciar","dessilenciar","banfake","kickghosts","ghostlist","sorteio","resetrank","topativos","lockaudio","lockvideo","lockphoto","locksticker","locklinks"]')
+
+# Comandos de admin que exigem que o BOT seja administrador do grupo.
+PRECISA_BOT_ADMIN = JSON.Parse('["ban","kick","promover","rebaixar","fechar","abrir","trancar","destrancar","setnome","setdesc","linkgrupo","revogarlink"]')
+
+CATEGORIAS = JSON.Parse('["menus","config","fun","admin","downloader","ia","sistema"]')
+
+FRASES_SHIP = JSON.Parse('["🛫 Foram passar a lua de mel em Cabo Frio, mas perderam as malas no aeroporto.","🏝️ Alugaram uma cabana na praia, mas só comia miojo porque ninguém sabe cozinhar.","🏕️ Fizeram acampamento na floresta e fugiram de madrugada correndo de um javali.","🏨 Ficaram trancados no quarto de um hotel 5 estrelas porque esqueceram a senha da porta.","🛥️ Passearam de iate, mas os dois passaram mal com o balanço do mar e vomitaram juntos.","☕ Passaram a lua de mel inteira brigando por causa do último pedaço de pizza na geladeira."]')
+
+VEREDITOS = JSON.Parse('["Sim!","Não!","Talvez...","Até nunca mais! 💀"]')
+
+RESPOSTAS_8BALL = JSON.Parse('["Sim, com certeza!","Não conte com isso.","Provavelmente sim.","Minhas fontes dizem não.","Pergunte mais tarde."]')
+
+# Registra os extras depois que as listas existem (ver funcao acima).
+REGISTRO = Registrar_Extras(REGISTRO, EXTRAS_FUN, "fun")
+REGISTRO = Registrar_Extras(REGISTRO, EXTRAS_ADMIN, "admin")

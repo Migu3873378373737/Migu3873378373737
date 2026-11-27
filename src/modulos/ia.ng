@@ -1,0 +1,50 @@
+# ------------------------------------------------------------
+# ia.ng - equivalente a modules/ai/ai.lua.
+#
+# O Lua original chamava uma API publica (simsimi) que nao existe mais.
+# Aqui a URL da IA vem da variavel de ambiente ASTRA_IA_URL. A NG envia
+#   GET {ASTRA_IA_URL}?texto=<pergunta>
+# e espera a resposta em texto puro no corpo. Sem a variavel, ou se a
+# API falhar, o bot usa as respostas locais de contingencia do Lua.
+# ------------------------------------------------------------
+
+Função Cmd_IA(Ctx) [
+    Pergunta = Juntar_Trecho(Ctx.args, 0, 9999)
+    P = Ctx.prefixo
+    Se Pergunta == "" [
+        Responder(Ctx, "❌ Digite uma pergunta ou texto para a IA! Ex: " + P + "ia o que é a teoria da relatividade?")
+    ] Senao [
+        Responder(Ctx, "🧠 *AstraBot IA:* Pensando...")
+        Enviado = false
+        Url = Env.Get("ASTRA_IA_URL")
+        # URL vazia tambem conta como "nao configurada"
+        Se Url != null [
+            Se Url != "" [
+                Resp = HTTP.Get(Url + "?texto=" + Codificar_Url(Pergunta))
+                Se Resp.Ok == true [
+                    Responder(Ctx, "🤖 *[AstraBot IA]*:\n" + Resp.Body)
+                    Enviado = true
+                ]
+            ]
+        ]
+        Se Enviado == false [
+            Modelo = Aleatorio(3)
+            Texto = "Processamento concluído em modo offline: Recebi sua solicitação sobre '" + Pergunta + "'. Assim que o link com a nuvem for restabelecido, trarei uma resposta aprofundada."
+            Se Modelo == 0 [
+                Texto = "Interessante pergunta! No momento minha conexão com os servidores centrais de IA está instável, mas posso te ajudar com os outros comandos digitando *" + P + "menu*."
+            ]
+            Se Modelo == 1 [
+                Texto = "Estou operando em modo de contingência local devido a uma oscilação na rede de IA. Tente novamente em instantes!"
+            ]
+            Responder(Ctx, "⚠️ *[Aviso de Conexão]* O servidor de IA está inacessível ou não foi configurado (ASTRA_IA_URL).\n\n🤖 *Resposta Local:* " + Texto)
+        ]
+    ]
+    Y = true
+]
+
+Função Rotear_IA(Id, Ctx) [
+    Se Id == "ia" [
+        Cmd_IA(Ctx)
+    ]
+    Y = true
+]

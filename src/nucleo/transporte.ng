@@ -1,0 +1,108 @@
+# ------------------------------------------------------------
+# transporte.ng - ponte entre o AstraBot e o conector do WhatsApp.
+#
+# A NG v0.3 nao tem WebSocket nem criptografia do protocolo do WhatsApp
+# (Noise/Signal), entao o conector roda FORA da NG. A comunicacao e feita
+# por arquivos JSON (ver LEIA-ME.md, secao "Contrato da ponte"):
+#   dados/entrada.json  <- o conector grava as mensagens recebidas
+#   dados/saida.json    <- a NG grava as acoes para o conector executar
+# ------------------------------------------------------------
+
+Função Ler_Entrada() [
+    Lista = JSON.Parse("[]")
+    Se FS.Exists(CAMINHO_ENTRADA) == true [
+        Texto = FS.ReadFile(CAMINHO_ENTRADA)
+        FS.Remove(CAMINHO_ENTRADA)
+        Se Texto != null [
+            Lido = JSON.Parse(Texto)
+            Se Lido != null [
+                Lista = Lido
+            ]
+        ]
+    ]
+    Y = Lista
+]
+
+Função Carregar_Lista(Caminho) [
+    Lista = JSON.Parse("[]")
+    Se FS.Exists(Caminho) == true [
+        Texto = FS.ReadFile(Caminho)
+        Se Texto != null [
+            Lido = JSON.Parse(Texto)
+            Se Lido != null [
+                Lista = Lido
+            ]
+        ]
+    ]
+    Y = Lista
+]
+
+Função Salvar_Lista(Caminho, Lista) [
+    FS.WriteFile(Caminho, JSON.Stringify(Lista))
+    Y = true
+]
+
+# Acumula uma acao na saida (JSON montado como texto, pois a NG nao tem 'push').
+Função Adicionar_Saida(Acao) [
+    Texto = JSON.Stringify(Acao)
+    Se SAIDA_QTD == 0 [
+        SAIDA_TXT = Texto
+    ] Senao [
+        SAIDA_TXT = SAIDA_TXT + "," + Texto
+    ]
+    SAIDA_QTD = SAIDA_QTD + 1
+    Y = true
+]
+
+# Envia um texto para o chat de onde veio a mensagem.
+Função Responder(Ctx, Conteudo) [
+    Acao = JSON.Parse("{}")
+    Acao.tipo = "texto"
+    Acao.chat = Ctx.chat
+    Acao.texto = Conteudo
+    Adicionar_Saida(Acao)
+    Y = true
+]
+
+# Envia texto com botoes nativos pelo WhatsApp Web (@wacore).
+# 'Botoes' e um array de tabelas {id, titulo}. Os ids devem comecar com o
+# prefixo do bot para que o toque do usuario caia no despachante; o clique
+# chega como texto/botao_id e e convertido em comando por Id_Para_Comando.
+# A acao e consumida por Nativo_Enviar_Fila -> Wacore.EnviarBotoes.
+Função Responder_Botoes(Ctx, Conteudo, Botoes) [
+    Acao = JSON.Parse("{}")
+    Acao.tipo = "botoes"
+    Acao.chat = Ctx.chat
+    Acao.texto = Conteudo
+    Acao.botoes = Botoes
+    Adicionar_Saida(Acao)
+    Y = true
+]
+
+# Pede ao conector uma operacao de grupo (ban, fechar, setnome...).
+Função Acao_Grupo(Ctx, Operacao, Alvo, Valor) [
+    Acao = JSON.Parse("{}")
+    Acao.tipo = "grupo"
+    Acao.acao = Operacao
+    Acao.chat = Ctx.chat
+    Acao.alvo = Alvo
+    Acao.valor = Valor
+    Adicionar_Saida(Acao)
+    Y = true
+]
+
+# Pede ao conector o download de uma midia (a NG nao baixa nada sozinha).
+Função Baixar_Midia(Ctx, Plataforma, Url) [
+    Acao = JSON.Parse("{}")
+    Acao.tipo = "baixar_midia"
+    Acao.chat = Ctx.chat
+    Acao.plataforma = Plataforma
+    Acao.url = Url
+    Adicionar_Saida(Acao)
+    Y = true
+]
+
+Função Gravar_Saida() [
+    FS.WriteFile(CAMINHO_SAIDA, "[" + SAIDA_TXT + "]")
+    Y = SAIDA_QTD
+]

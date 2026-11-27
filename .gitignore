@@ -1,0 +1,58 @@
+# ------------------------------------------------------------------
+# Dados locais e segredos (NUNCA versionar)
+# ------------------------------------------------------------------
+dados/whatsapp_sessao/
+dados/config.json
+dados/xp_db.json
+dados/entrada.json
+dados/saida.json
+dados/status.json
+dados/qr.txt
+dados/conector.log
+dados/whatsapp.pid
+dados/bot_whatsapp.json
+dados/whatsapp_business.json
+dados/*.log
+dados/*.pid
+
+# QR Code de pareamento gerado em tempo de execucao
+qr.png
+qr.svg
+
+# ------------------------------------------------------------------
+# Build da engine NG
+# ------------------------------------------------------------------
+ng-engine/bin/
+bin/
+*.o
+*.a
+*.so
+*.so.*
+*.dylib
+*.exe
+
+# ------------------------------------------------------------------
+# Caches e artefatos locais
+# ------------------------------------------------------------------
+.n3cache/
+*.tmp
+*.bak
+
+# ------------------------------------------------------------------
+# Variaveis de ambiente / segredos
+# ------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+
+# ------------------------------------------------------------------
+# Ferramentas locais / editores
+# ------------------------------------------------------------------
+.claude/
+plans/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp
+*~

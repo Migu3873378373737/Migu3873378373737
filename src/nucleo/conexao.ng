@@ -1,0 +1,120 @@
+# ------------------------------------------------------------
+# conexao.ng - liga o conector do WhatsApp (luvit + Lua) e mostra na tela
+# o QR Code e o estado da conexao.
+#
+# O conector (NG-modulos/whatsapp/conector.lua) roda em segundo plano e grava:
+#   dados/status.json  -> {"status":"conectando|online|desconectado", ...}
+#   dados/qr.txt       -> texto do QR de pareamento (muda a cada ~20 s)
+#   dados/conector.log -> tudo o que o conector escreve
+# ------------------------------------------------------------
+
+CONEXAO_ULTIMO_STATUS = ""
+CONEXAO_ULTIMO_QR = ""
+CONEXAO_REINICIOS = 0
+CONEXAO_DESCONHECIDO = 0
+
+Função Conexao_Status() [
+    Atual = "desconhecido"
+    Se FS.Exists("dados/status.json") == true [
+        Texto = FS.ReadFile("dados/status.json")
+        Se Texto != null [
+            Lido = JSON.Parse(Texto)
+            Se Lido != null [
+                Atual = Lido.status
+            ]
+        ]
+    ]
+    Y = Atual
+]
+
+Função Conexao_Iniciar() [
+    FS.Mkdir("dados")
+
+    # Encerra um conector que tenha ficado rodando de uma execucao anterior,
+    # para nao ter dois processos gerando QR ao mesmo tempo.
+    # O padrao "conector[.]lua" evita que o pkill acerte a si mesmo.
+    Process.Run("pkill -f 'conector[.]lua' >/dev/null 2>&1")
+    Time.Sleep(400)
+
+    # status/QR antigos de uma execucao anterior nao valem mais
+    FS.Remove("dados/status.json")
+    FS.Remove("dados/qr.txt")
+    FS.Remove("dados/whatsapp.pid")
+
+    Achou = Process.Run("command -v luvit")
+    Se Achou == null [
+        Achou = ""
+    ]
+    Se Tamanho_Texto(Achou) < 2 [
+        Print "[WhatsApp] ❌ O comando 'luvit' não foi encontrado no PATH."
+        Print "[WhatsApp]    O conector do WhatsApp precisa dele. Sem o luvit o bot"
+        Print "[WhatsApp]    funciona só pela ponte de arquivos (dados/entrada.json)."
+        Y = false
+    ] Senao [
+        Print "[WhatsApp] Iniciando conector (luvit) em segundo plano..."
+        Process.Run("luvit NG-modulos/whatsapp/conector.lua > dados/conector.log 2>&1 &")
+        Y = true
+    ]
+]
+
+# Chamada a cada ciclo: mostra mudancas de status e QR novo (uma vez cada).
+Função Conexao_Atualizar() [
+    St = Conexao_Status()
+    Se St != CONEXAO_ULTIMO_STATUS [
+        CONEXAO_ULTIMO_STATUS = St
+        Se St == "online" [
+            CONEXAO_REINICIOS = 0
+            Print "[WhatsApp] ✅ Conectado! Pronto para receber mensagens."
+        ]
+        Se St == "conectando" [
+            Print "[WhatsApp] Conectando ao WhatsApp Web..."
+        ]
+        Se St == "desconectado" [
+            Print "[WhatsApp] ⚠️ Conexão encerrada. Gerando novo QR Code..."
+            CONEXAO_REINICIOS = CONEXAO_REINICIOS + 1
+            Se CONEXAO_REINICIOS <= 30 [
+                Time.Sleep(800)
+                Conexao_Iniciar()
+                CONEXAO_ULTIMO_STATUS = ""
+                CONEXAO_ULTIMO_QR = ""
+            ] Senao [
+                Print "[WhatsApp] ❌ Muitas tentativas. Reinicie o bot para tentar de novo."
+            ]
+        ]
+    ]
+
+    # Watchdog: se o conector morrer sem gravar status nenhum, reinicia sozinho.
+    Se St == "desconhecido" [
+        CONEXAO_DESCONHECIDO = CONEXAO_DESCONHECIDO + 1
+        Se CONEXAO_DESCONHECIDO >= 15 [
+            CONEXAO_DESCONHECIDO = 0
+            CONEXAO_REINICIOS = CONEXAO_REINICIOS + 1
+            Se CONEXAO_REINICIOS <= 30 [
+                Print "[WhatsApp] Conector não respondeu. Reiniciando..."
+                Conexao_Iniciar()
+                CONEXAO_ULTIMO_STATUS = ""
+                CONEXAO_ULTIMO_QR = ""
+            ]
+        ]
+    ] Senao [
+        CONEXAO_DESCONHECIDO = 0
+    ]
+
+    Se St != "online" [
+        Se FS.Exists("dados/qr.txt") == true [
+            QrTexto = FS.ReadFile("dados/qr.txt")
+            Se QrTexto != null [
+                Se QrTexto != CONEXAO_ULTIMO_QR [
+                    CONEXAO_ULTIMO_QR = QrTexto
+                    Print ""
+                    Print "📲 ESCANEIE O QR CODE: WhatsApp > Dispositivos conectados > Conectar"
+                    Print QR.Terminal(QrTexto, "L")
+                    QR.SalvarPNG(QrTexto, "qr.png", 8, "L")
+                    QR.SalvarSVG(QrTexto, "qr.svg", "L")
+                    Print "(o QR é renovado sozinho a cada ~20 s; imagem em qr.png / qr.svg)"
+                ]
+            ]
+        ]
+    ]
+    Y = St
+]

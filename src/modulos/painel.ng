@@ -1,0 +1,92 @@
+# ------------------------------------------------------------
+# painel.ng - equivalente a modules/config/panel.lua
+# (painel, setname, setprefix, toggle). Somente o dono altera a configuracao.
+# ------------------------------------------------------------
+
+Função Cmd_Painel(Ctx) [
+    P = Ctx.prefixo
+    Texto = "⚙️ *PAINEL DE CONTROLE - " + Maiusculo(CFG.nome) + "*\n\n"
+    Texto = Texto + "• *Nome:* " + CFG.nome + "\n"
+    Texto = Texto + "• *Prefixo:* " + CFG.prefixo + "\n\n"
+    Texto = Texto + "*Status dos Módulos:*\n"
+    Texto = Texto + "• Brincadeiras: " + Estado_Texto(CFG.funcionalidades.fun) + "\n"
+    Texto = Texto + "• Moderação: " + Estado_Texto(CFG.funcionalidades.admin) + "\n"
+    Texto = Texto + "• Downloads: " + Estado_Texto(CFG.funcionalidades.downloader) + "\n\n"
+    Texto = Texto + "*Comandos de Ajuste:*\n"
+    Texto = Texto + "🔧 *" + P + "setname <nome>* - Altera o nome\n"
+    Texto = Texto + "🔧 *" + P + "setprefix <prefixo>* - Altera o prefixo\n"
+    Texto = Texto + "🔧 *" + P + "toggle <modulo>* - Ativa/desativa (fun, admin, downloader)\n\n"
+    Texto = Texto + "🔙 Digite *" + P + "voltar* para o menu principal."
+    Responder(Ctx, Texto)
+    Y = true
+]
+
+Função Cmd_Setname(Ctx) [
+    Se Ctx.dono == true [
+        Novo = Juntar_Trecho(Ctx.args, 0, 9999)
+        Se Novo == "" [
+            Responder(Ctx, "❌ Forneça o novo nome. Ex: " + Ctx.prefixo + "setname AstraBot")
+        ] Senao [
+            CFG.nome = Novo
+            Config_Salvar()
+            Responder(Ctx, "✅ Nome alterado com sucesso para: *" + Novo + "*")
+        ]
+    ] Senao [
+        Responder(Ctx, "❌ Apenas o dono pode alterar o nome do bot!")
+    ]
+    Y = true
+]
+
+Função Cmd_Setprefix(Ctx) [
+    Se Ctx.dono == true [
+        Novo = Ctx.args[0]
+        Se Novo == null [
+            Responder(Ctx, "❌ Forneça o novo prefixo. Ex: " + Ctx.prefixo + "setprefix .")
+        ] Senao [
+            CFG.prefixo = Novo
+            Config_Salvar()
+            Responder(Ctx, "✅ Prefixo alterado com sucesso para: *" + Novo + "*")
+        ]
+    ] Senao [
+        Responder(Ctx, "❌ Apenas o dono pode alterar o prefixo!")
+    ]
+    Y = true
+]
+
+Função Cmd_Toggle(Ctx) [
+    Se Ctx.dono == true [
+        Modulo = ""
+        Se Ctx.args[0] != null [
+            Modulo = Minusculo(Ctx.args[0])
+        ]
+        Novo = Alternar_Modulo(Modulo)
+        Se Novo == null [
+            Responder(Ctx, "❌ Módulo inválido! Escolha entre: fun, admin, downloader")
+        ] Senao [
+            Estado = "Desativado"
+            Se Novo == true [
+                Estado = "Ativado"
+            ]
+            Responder(Ctx, "✅ Módulo *" + Modulo + "* atualizado para: " + Estado)
+        ]
+    ] Senao [
+        Responder(Ctx, "❌ Apenas o dono pode gerenciar módulos!")
+    ]
+    Y = true
+]
+
+Função Rotear_Painel(Id, Ctx) [
+    Se Id == "painel" [
+        Cmd_Painel(Ctx)
+    ]
+    Se Id == "setname" [
+        Cmd_Setname(Ctx)
+    ]
+    Se Id == "setprefix" [
+        Cmd_Setprefix(Ctx)
+    ]
+    Se Id == "toggle" [
+        Cmd_Toggle(Ctx)
+    ]
+    Y = true
+]

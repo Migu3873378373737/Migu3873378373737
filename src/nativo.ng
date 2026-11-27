@@ -1,0 +1,126 @@
+# ------------------------------------------------------------
+# nativo.ng - WhatsApp Web 100% nativo via @wacore (C/OpenSSL).
+# Sem Lua, sem luvit, sem API Business: o protocolo roda dentro do
+# proprio binario NG customizado.
+# ------------------------------------------------------------
+
+CAMINHO_CREDS = "dados/whatsapp_sessao"
+NATIVO_ESTADO = ""
+NATIVO_QR_ULTIMO = ""
+NATIVO_FALHAS = 0
+
+# Converte uma mensagem do @wacore para o formato de contexto do AstraBot.
+Função Nativo_Mensagem(M) [
+    Msg = JSON.Parse("{}")
+    Msg.chat = M.chat
+    Msg.id = M.id
+    Msg.remetente = M.de
+    Se M.autor != null [
+        Msg.remetente = M.autor
+    ]
+    Msg.nome = M.de
+    Se M.nome != null [
+        Se Tamanho_Texto(M.nome) > 0 [
+            Msg.nome = M.nome
+        ]
+    ]
+    Msg.texto = M.texto
+    Se M.botao_id != null [
+        Se Tamanho_Texto(M.botao_id) > 0 [
+            Msg.texto = M.botao_id
+        ]
+    ]
+    Msg.grupo = M.grupo == true
+    Msg.admin = false
+    Msg.botAdmin = false
+    Msg.mencionados = JSON.Parse("[]")
+    Y = Msg
+]
+
+# Executa as acoes acumuladas pela fila do bot no WhatsApp Web nativo.
+Função Nativo_Enviar_Fila() [
+    Se SAIDA_QTD > 0 [
+        Acoes = JSON.Parse("[" + SAIDA_TXT + "]")
+        Loop A in Acoes [
+            Se A.tipo == "texto" [
+                Wacore.Enviar(A.chat, A.texto)
+            ]
+            Se A.tipo == "botoes" [
+                Wacore.EnviarBotoes(A.chat, A.texto, A.botoes)
+            ]
+        ]
+        SAIDA_TXT = ""
+        SAIDA_QTD = 0
+    ]
+    Y = true
+]
+
+# Mostra o QR uma unica vez por cada ref rotativo.
+Função Nativo_QR(Q) [
+    Se Q.disponivel == true [
+        Se Q.texto != NATIVO_QR_ULTIMO [
+            NATIVO_QR_ULTIMO = Q.texto
+            Print ""
+            Print "📲 ESCANEIE O QR CODE: WhatsApp > Dispositivos conectados > Conectar"
+            Print "   QR " + Num(Q.indice) + "/" + Num(Q.total) + " | estado: " + Q.estado
+            Print QR.Terminal(Q.texto, "L")
+            QR.SalvarPNG(Q.texto, "qr.png", 8, "L")
+            QR.SalvarSVG(Q.texto, "qr.svg", "L")
+            Print "(QR renovado automaticamente; imagens em qr.png / qr.svg)"
+        ]
+    ]
+    Y = true
+]
+
+# Um ciclo do loop principal: status, QR, mensagens e envio das respostas.
+Função Nativo_Atualizar() [
+    Estado = Wacore.Estado()
+    Se Estado != NATIVO_ESTADO [
+        NATIVO_ESTADO = Estado
+        Print "[WhatsApp] Estado: " + Estado
+        Se Estado == "online" [
+            NATIVO_QR_ULTIMO = ""
+            NATIVO_FALHAS = 0
+            Print "[WhatsApp] ✅ Conectado! Pronto para receber mensagens."
+        ]
+    ]
+    Erro = Wacore.Erro()
+    Se Erro != null [
+        Se Tamanho_Texto(Erro) > 0 [
+            NATIVO_FALHAS = NATIVO_FALHAS + 1
+            Se NATIVO_FALHAS == 1 [
+                Print "[WhatsApp] ⚠️ " + Erro
+            ]
+        ]
+    ]
+    Se Wacore.Pronto() == false [
+        Nativo_QR(Wacore.QR())
+    ]
+
+    Wacore.Atualizar(250)
+    MSGS = Wacore.Mensagens()
+    Total = JSON.Tamanho(MSGS)
+    Se Total > 0 [
+        Print "[AstraBot] Mensagens recebidas: " + Num(Total)
+        Loop M in MSGS [
+            Despachar(Nativo_Mensagem(M))
+        ]
+    ]
+    Nativo_Enviar_Fila()
+    Y = Total
+]
+
+Função Nativo_Iniciar() [
+    FS.Mkdir("dados/whatsapp_sessao")
+    Forcar = Env.Get("ASTRA_QR_FORCAR")
+    Se Forcar == null [
+        Forcar = ""
+    ]
+    Se Forcar == "1" [
+        Print "[WhatsApp] Forcando geracao de QR novo..."
+    ]
+    Print "[WhatsApp] Iniciando runtime nativo (@wacore, C/OpenSSL)..."
+    Ok = Wacore.Iniciar(CAMINHO_CREDS, Forcar == "1")
+    Print "[WhatsApp] Iniciar: " + JSON.Stringify(Ok)
+    Y = Ok
+]

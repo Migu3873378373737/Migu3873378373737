@@ -1,0 +1,161 @@
+# ------------------------------------------------------------
+# admin.ng - equivalente a modules/admin/admin.lua
+#
+# Diferenca importante: no Lua original as acoes eram simuladas
+# (respondiam "sucesso" sem fazer nada). Aqui cada acao de grupo vira
+# um pedido ao conector (tipo "grupo" em dados/saida.json), que e quem
+# realmente fala com o WhatsApp. Os comandos extras que ainda nao tem
+# acao no conector respondem que nao estao ligados (em vez de fingir).
+# ------------------------------------------------------------
+
+# Regras de acesso: grupo -> administrador (ou dono) -> bot admin (quando precisa).
+Função Admin_Autorizado(Id, Ctx) [
+    Res = false
+    Grupo_Ok = false
+    Se Ctx.grupo == true [
+        Grupo_Ok = true
+    ]
+    Permite = false
+    Se Ctx.admin == true [
+        Permite = true
+    ]
+    Se Ctx.dono == true [
+        Permite = true
+    ]
+
+    Se Grupo_Ok == false [
+        Responder(Ctx, "❌ Este comando só pode ser usado em grupos!")
+    ]
+    Se Grupo_Ok == true [
+        Se Permite == false [
+            Responder(Ctx, "⛔ Acesso negado! Apenas administradores podem usar este comando.")
+        ]
+    ]
+    Se Grupo_Ok == true [
+        Se Permite == true [
+            Res = true
+        ]
+    ]
+    Se Res == true [
+        Se Pertence(PRECISA_BOT_ADMIN, Id) == true [
+            Se Ctx.botAdmin != true [
+                Responder(Ctx, "⚠️ Eu preciso ser administrador do grupo para executar isso.")
+                Res = false
+            ]
+        ]
+    ]
+    Y = Res
+]
+
+# Alvo do comando: primeira mencao ou primeiro argumento.
+Função Alvo_Padrao(Ctx) [
+    Alvo = null
+    Se Ctx.mencoes != null [
+        Se JSON.Tamanho(Ctx.mencoes) > 0 [
+            Alvo = Ctx.mencoes[0]
+        ]
+    ]
+    Se Alvo == null [
+        Alvo = Ctx.args[0]
+    ]
+    Y = Alvo
+]
+
+# Comandos que precisam de um alvo (ban, kick, promover, rebaixar).
+Função Acao_Alvo(Ctx, Operacao, Verbo, Texto_Falta) [
+    Alvo = Alvo_Padrao(Ctx)
+    Se Alvo == null [
+        Responder(Ctx, Texto_Falta)
+    ] Senao [
+        Acao_Grupo(Ctx, Operacao, Alvo, null)
+        Responder(Ctx, Verbo + " de *" + Alvo + "* enviado ao conector do grupo.")
+    ]
+    Y = true
+]
+
+# Comandos que recebem um texto (setnome, setdesc, hidetag, tagall).
+Função Acao_Texto(Ctx, Operacao, Texto_Falta, Texto_Padrao) [
+    Valor = Juntar_Trecho(Ctx.args, 0, 9999)
+    Se Valor == "" [
+        Se Texto_Padrao == null [
+            Responder(Ctx, Texto_Falta)
+        ] Senao [
+            Valor = Texto_Padrao
+        ]
+    ]
+    Se Valor != "" [
+        Acao_Grupo(Ctx, Operacao, null, Valor)
+    ]
+    Y = true
+]
+
+# Ação sem parametros (fechar, abrir, trancar, linkgrupo...).
+Função Acao_Simples(Ctx, Operacao, Resposta) [
+    Acao_Grupo(Ctx, Operacao, null, null)
+    Responder(Ctx, Resposta)
+    Y = true
+]
+
+Função Rotear_Admin(Id, Ctx) [
+    Ok = Admin_Autorizado(Id, Ctx)
+    Se Ok == true [
+        Se Id == "ban" [
+            Acao_Alvo(Ctx, "ban", "👢 Banimento", "❌ Mencione o usuário que deseja banir!")
+        ]
+        Se Id == "kick" [
+            Acao_Alvo(Ctx, "kick", "👋 Expulsão", "❌ Mencione o usuário para expulsar!")
+        ]
+        Se Id == "promover" [
+            Acao_Alvo(Ctx, "promover", "⭐ Promoção a administrador", "❌ Mencione quem será promovido a admin!")
+        ]
+        Se Id == "rebaixar" [
+            Acao_Alvo(Ctx, "rebaixar", "⬇️ Rebaixamento", "❌ Mencione o administrador a ser rebaixado!")
+        ]
+        Se Id == "fechar" [
+            Acao_Simples(Ctx, "fechar", "🔒 Pedido para fechar o grupo enviado. Apenas administradores poderão enviar mensagens.")
+        ]
+        Se Id == "abrir" [
+            Acao_Simples(Ctx, "abrir", "🔓 Pedido para abrir o grupo enviado. Todos os membros poderão enviar mensagens.")
+        ]
+        Se Id == "trancar" [
+            Acao_Simples(Ctx, "trancar", "🔐 Pedido para trancar os dados do grupo enviado.")
+        ]
+        Se Id == "destrancar" [
+            Acao_Simples(Ctx, "destrancar", "🔓 Pedido para liberar os dados do grupo enviado.")
+        ]
+        Se Id == "setnome" [
+            Acao_Texto(Ctx, "setnome", "❌ Digite o novo nome do grupo.", null)
+        ]
+        Se Id == "setdesc" [
+            Acao_Texto(Ctx, "setdesc", "❌ Digite a nova descrição do grupo.", null)
+        ]
+        Se Id == "linkgrupo" [
+            Acao_Simples(Ctx, "linkgrupo", "🔗 Pedido do link de convite enviado ao conector.")
+        ]
+        Se Id == "revogarlink" [
+            Acao_Simples(Ctx, "revogarlink", "🔄 Pedido para revogar o link de convite enviado.")
+        ]
+        Se Id == "tagall" [
+            Acao_Texto(Ctx, "mencionar_todos", null, "Atenção a todos os membros!")
+        ]
+        Se Id == "admins" [
+            Acao_Simples(Ctx, "mencionar_admins", "🛡️ *CHAMADA DE ADMINISTRADORES*\nNotificação enviada a toda a equipe de gestão.")
+        ]
+        Se Id == "hidetag" [
+            Acao_Texto(Ctx, "hidetag", "❌ Digite a mensagem da transmissão!", null)
+        ]
+        Se Id == "delete" [
+            Responder(Ctx, "🗑️ Apagar mensagem precisa do ID da mensagem citada; ainda não está ligado ao conector.")
+        ]
+        Se Id == "limpar" [
+            Responder(Ctx, Repetir("\n", 40) + "🧹 Chat limpo pela administração do AstraBot!")
+        ]
+        Se Id == "infogrupo" [
+            Acao_Simples(Ctx, "infogrupo", "📊 Os dados do grupo serão enviados pelo conector.")
+        ]
+        Se Pertence(EXTRAS_ADMIN, Id) == true [
+            Responder(Ctx, "⚠️ *" + Id + "* ainda não está ligado ao conector WhatsApp nesta versão do AstraBot NG.")
+        ]
+    ]
+    Y = true
+]
