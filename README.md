@@ -216,3 +216,4 @@ Este projeto usa o protocolo não oficial do WhatsApp Web. Automatizar contas po
 ---
 
 Feito com **NG Language** + **C11** + 🩵.
+# Migu3873378373737
